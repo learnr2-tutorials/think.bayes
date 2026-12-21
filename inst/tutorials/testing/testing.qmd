@@ -1,0 +1,1290 @@
+---
+title: "Testing"
+subtitle: "Bayesian hypothesis testing and Bayes factors on the Belgian euro coin, followed by Thompson sampling for multi-armed bandits."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 10
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 10: Testing](https://allendowney.github.io/ThinkBayes2/chap10.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to compare competing hypotheses with marginal likelihoods and Bayes factors on the Belgian euro problem, test how sensitive those Bayes factors are to the definition of a biased coin, and balance exploration with exploitation across four slot machines using Thompson sampling.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `testing`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Testing"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named testing. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Testing\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+In *Information Theory, Inference, and Learning Algorithms*, David MacKay cites a 2002 *Guardian* report in which a Belgian one-euro coin spun on edge 250 times landed heads 140 times and tails 110 times. MacKay asks a sharp question: do these data give evidence that the coin is biased rather than fair?
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+```
+
+###
+
+Estimating the coin's head probability from a continuous or gridded prior tells us which values of $x$ are plausible, yet it never assigns positive prior weight to the exact hypothesis that the coin is strictly fair ($x = 0.50$). Answering MacKay's question requires comparing a fair-coin model directly against an explicit biased-coin model.
+
+## Bayesian hypothesis testing
+
+Data $D$ count as evidence in favor of hypothesis $A$ over hypothesis $B$ whenever $P(D \mid A) > P(D \mid B)$. The ratio of those two marginal likelihoods is the [Bayes factor](https://en.wikipedia.org/wiki/Bayes_factor), denoted $K = P(D \mid A) / P(D \mid B)$, which measures the strength of the evidence on a continuous scale.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that reviews the estimation solution for 140 heads in 250 spins over the 101-point grid `x = (0:100) / 100` with a uniform prior (`1 / 101`). Summarize the posterior mean (`post_mean`), the 90% credible interval bounds (`ci_low` and `ci_high`, the first `x` values where cumulative posterior probability reaches `0.05` and `0.95`), and the posterior probability that `x > 0.50` (`prob_gt_50`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that reviews the estimation solution for 140 heads in 250 spins over the 101-point grid x = (0:100) / 100 with a uniform prior (1 / 101). Summarize the posterior mean (post_mean), the 90% credible interval bounds (ci_low and ci_high, the first x values where cumulative posterior probability reaches 0.05 and 0.95), and the posterior probability that x > 0.50 (prob_gt_50). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-1-answer
+#| echo: true
+tibble(
+  x = (0:100) / 100,
+  prior = 1 / 101,
+  likelihood = dbinom(140, size = 250, prob = x),
+  posterior = (prior * likelihood) / sum(prior * likelihood),
+  cdf = cumsum(posterior)
+) |>
+  summarize(
+    post_mean = sum(x * posterior),
+    ci_low = x[which(cdf >= 0.05)[1]],
+    ci_high = x[which(cdf >= 0.95)[1]],
+    prob_gt_50 = sum(posterior[x > 0.50])
+  )
+```
+
+###
+
+The posterior mean is `0.560` with a 90% credible interval from `0.51` to `0.61` that excludes `0.50`, and `95.9%` of the posterior mass lies above `0.50`. That looks like evidence of bias at first glance, yet we will now see why testing fairness against bias is more subtle.
+
+### Exercise 2
+
+Replace the code in that chunk with a 1-row tibble comparing the binomial probability of observing 140 heads in 250 spins if the coin is fair (`like_fair`, at `p = 0.50`) against the binomial probability if "biased" means `p = 0.56` (`like_56`), along with their Bayes factor `bf_56_vs_fair = like_56 / like_fair`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk with a 1-row tibble comparing the binomial probability of observing 140 heads in 250 spins if the coin is fair (like_fair, at p = 0.50) against the binomial probability if \"biased\" means p = 0.56 (like_56), along with their Bayes factor bf_56_vs_fair = like_56 / like_fair. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-2-answer
+#| echo: true
+tibble(
+  like_fair = dbinom(140, size = 250, prob = 0.50),
+  like_56 = dbinom(140, size = 250, prob = 0.56),
+  bf_56_vs_fair = like_56 / like_fair
+)
+```
+
+###
+
+The data have probability `0.0508` at `p = 0.56` versus `0.00836` at `p = 0.50`, making the observed count `6.08` times more likely under `p = 0.56` than under a fair coin. Using `140 / 250 = 0.56` to define the biased hypothesis after seeing the spins is cheating, because a fair test must specify what "biased" means before looking at the data.
+
+### Exercise 3
+
+Suppose we knew before spinning that a biased coin has a 6-percentage-point tilt in an unknown direction, making `p = 0.44` and `p = 0.56` equally likely (`0.50` each). Replace the code in that chunk to compute `like_fair`, `like_44`, `like_56`, the marginal likelihood `like_two_point = 0.5 * like_44 + 0.5 * like_56`, and `bf_two_point_vs_fair = like_two_point / like_fair`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-3
+#| echo: false
+learnr2::question(
+  "Suppose we knew before spinning that a biased coin has a 6-percentage-point tilt in an unknown direction, making p = 0.44 and p = 0.56 equally likely (0.50 each). Replace the code in that chunk to compute like_fair, like_44, like_56, the marginal likelihood like_two_point = 0.5 * like_44 + 0.5 * like_56, and bf_two_point_vs_fair = like_two_point / like_fair. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-3-answer
+#| echo: true
+tibble(
+  like_fair = dbinom(140, size = 250, prob = 0.50),
+  like_44 = dbinom(140, size = 250, prob = 0.44),
+  like_56 = dbinom(140, size = 250, prob = 0.56),
+  like_two_point = 0.5 * like_44 + 0.5 * like_56,
+  bf_two_point_vs_fair = like_two_point / like_fair
+)
+```
+
+###
+
+Because 140 heads is almost impossible when `p = 0.44` (`like_44 = 0.0000366`), splitting prior weight evenly between `0.44` and `0.56` cuts the marginal likelihood in half to `0.0254` and drops the Bayes factor from `6.08` to `3.04`. Even this symmetric two-point hypothesis assumes we knew the exact magnitude of bias ahead of time.
+
+### Exercise 4
+
+Now suppose "biased" means every proportion on `x = (0:100) / 100` except `0.50` is equally likely (`prior = 0.01` on each of the 100 non-fair values and `0` at `x = 0.50`). Replace the code in that chunk to build this 101-row table with `x`, `prior`, binomial `likelihood`, and `contribution = prior * likelihood`, displaying the rows from `x = 0.48` to `x = 0.56`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-4
+#| echo: false
+learnr2::question(
+  "Now suppose \"biased\" means every proportion on x = (0:100) / 100 except 0.50 is equally likely (prior = 0.01 on each of the 100 non-fair values and 0 at x = 0.50). Replace the code in that chunk to build this 101-row table with x, prior, binomial likelihood, and contribution = prior * likelihood, displaying the rows from x = 0.48 to x = 0.56. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-4-answer
+#| echo: true
+tibble(
+  idx = 0:100,
+  x = idx / 100,
+  weight = if_else(idx == 50, 0, 1),
+  prior = weight / sum(weight),
+  likelihood = dbinom(140, size = 250, prob = x),
+  contribution = prior * likelihood
+) |>
+  filter(between(x, 0.48, 0.56)) |>
+  select(x, prior, likelihood, contribution)
+```
+
+###
+
+By the law of total probability, summing `contribution` across all 101 rows averages the conditional data probability over the prior for a biased coin. While `x = 0.56` contributes `0.000508`, spreading `0.01` prior weight onto extreme values like `x = 0.10` or `x = 0.90` places most of the biased model's probability where `likelihood` is essentially zero.
+
+### Exercise 5
+
+Replace the filter at the end of that chunk with a summary step that computes `like_fair` (`p = 0.50`), the marginal likelihood `like_uniform = sum(prior * likelihood)` across all 101 rows, `bf_biased_vs_fair = like_uniform / like_fair`, and `bf_fair_vs_biased = like_fair / like_uniform`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-5
+#| echo: false
+learnr2::question(
+  "Replace the filter at the end of that chunk with a summary step that computes like_fair (p = 0.50), the marginal likelihood like_uniform = sum(prior * likelihood) across all 101 rows, bf_biased_vs_fair = like_uniform / like_fair, and bf_fair_vs_biased = like_fair / like_uniform. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-5-answer
+#| echo: true
+tibble(
+  idx = 0:100,
+  x = idx / 100,
+  prior = if_else(idx == 50, 0, 1) / 100,
+  likelihood = dbinom(140, size = 250, prob = x)
+) |>
+  summarize(
+    like_fair = dbinom(140, size = 250, prob = 0.50),
+    like_uniform = sum(prior * likelihood),
+    bf_biased_vs_fair = like_uniform / like_fair,
+    bf_fair_vs_biased = like_fair / like_uniform
+  )
+```
+
+###
+
+Under the uniform definition of bias, the marginal likelihood is `0.00390`, which is less than half of `like_fair` (`0.00836`). Far from proving bias, the 140-heads result is `2.14` times more likely if the coin is fair than if it is uniformly biased (`bf_biased_vs_fair = 0.467`).
+
+### Exercise 6
+
+In odds form, Bayes's rule states that posterior odds equal prior odds multiplied by the Bayes factor, and an odds value $o$ converts back to probability via $o / (o + 1)$. Replace the code in that chunk to build a 3-row tibble for prior fairness probabilities `prior_prob_fair = c(0.25, 0.50, 0.90)` showing `prior_odds`, `post_odds = prior_odds * K`, and `post_prob_fair` using `K = like_fair / like_uniform`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-6
+#| echo: false
+learnr2::question(
+  "In odds form, Bayes's rule states that posterior odds equal prior odds multiplied by the Bayes factor, and an odds value o converts back to probability via o / (o + 1). Replace the code in that chunk to build a 3-row tibble for prior fairness probabilities prior_prob_fair = c(0.25, 0.50, 0.90) showing prior_odds, post_odds = prior_odds * K, and post_prob_fair using K = like_fair / like_uniform. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-6-answer
+#| echo: true
+k_fair_unif <- dbinom(140, size = 250, prob = 0.50) /
+  sum((if_else((0:100) == 50, 0, 1) / 100) * dbinom(140, size = 250, prob = (0:100) / 100))
+
+tibble(
+  prior_prob_fair = c(0.25, 0.50, 0.90),
+  prior_odds = prior_prob_fair / (1 - prior_prob_fair),
+  post_odds = prior_odds * k_fair_unif,
+  post_prob_fair = post_odds / (post_odds + 1)
+)
+```
+
+###
+
+Starting from an even `0.50` prior (`prior_odds = 1`), multiplying by `2.14` yields posterior odds of `2.14` to 1 and a posterior probability of `0.682` (`68.2%`) that the coin is fair. Evidence that moves a 50% belief to 68% is fairly modest in either direction.
+
+### Exercise 7
+
+Even a biased coin is more likely to have a head probability near `0.50` than near `0` or `1`. Replace the code in that chunk to define a `biased_triangle` prior over `idx = 0:100` (`x = idx / 100`) whose unnormalized weights `pmin(idx, 100 - idx)` are set to `0` at `idx == 50` and normalized, then summarize `like_fair`, `like_triangle`, `bf_biased_vs_fair`, and `bf_fair_vs_biased`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-7
+#| echo: false
+learnr2::question(
+  "Even a biased coin is more likely to have a head probability near 0.50 than near 0 or 1. Replace the code in that chunk to define a biased_triangle prior over idx = 0:100 (x = idx / 100) whose unnormalized weights pmin(idx, 100 - idx) are set to 0 at idx == 50 and normalized, then summarize like_fair, like_triangle, bf_biased_vs_fair, and bf_fair_vs_biased. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-7-answer
+#| echo: true
+tibble(
+  idx = 0:100,
+  x = idx / 100,
+  tri_weight = if_else(idx == 50, 0L, pmin(idx, 100L - idx)),
+  prior = tri_weight / sum(tri_weight),
+  likelihood = dbinom(140, size = 250, prob = x)
+) |>
+  summarize(
+    like_fair = dbinom(140, size = 250, prob = 0.50),
+    like_triangle = sum(prior * likelihood),
+    bf_biased_vs_fair = like_triangle / like_fair,
+    bf_fair_vs_biased = like_fair / like_triangle
+  )
+```
+
+###
+
+Concentrating prior mass toward moderate biases boosts the marginal likelihood from `0.00390` to `0.00698`, bringing `bf_fair_vs_biased` down from `2.14` to `1.20` (`bf_biased_vs_fair = 0.835`). Under the triangle definition of bias, the 250 spins are nearly a toss-up, leaning only slightly toward the fair hypothesis.
+
+### Exercise 8
+
+Replace the code in that chunk with a 4-row comparison table across all four biased definitions (`"Point (p = 0.56)"`, `"Two-point (0.44 or 0.56)"`, `"Biased triangle"`, and `"Biased uniform"`), showing `prior_model`, `marg_lik` (rounded to 5 decimal places), `bf_biased` (`marg_lik / like_fair`), `bf_fair` (`like_fair / marg_lik`), and `post_biased` (posterior probability of bias starting from 50/50 prior odds), with the last three columns rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-8
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk with a 4-row comparison table across all four biased definitions (\"Point (p = 0.56)\", \"Two-point (0.44 or 0.56)\", \"Biased triangle\", and \"Biased uniform\"), showing prior_model, marg_lik (rounded to 5 decimal places), bf_biased (marg_lik / like_fair), bf_fair (like_fair / marg_lik), and post_biased (posterior probability of bias starting from 50/50 prior odds), with the last three columns rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-8-answer
+#| echo: true
+idx <- 0:100
+xs <- idx / 100
+lik_xs <- dbinom(140, size = 250, prob = xs)
+like_fair <- dbinom(140, size = 250, prob = 0.50)
+
+tibble(
+  prior_model = c(
+    "Point (p = 0.56)",
+    "Two-point (0.44 or 0.56)",
+    "Biased triangle",
+    "Biased uniform"
+  ),
+  marg_lik = c(
+    dbinom(140, size = 250, prob = 0.56),
+    0.5 * dbinom(140, size = 250, prob = 0.44) + 0.5 * dbinom(140, size = 250, prob = 0.56),
+    sum((if_else(idx == 50, 0, pmin(idx, 100 - idx)) / 2450) * lik_xs),
+    sum((if_else(idx == 50, 0, 1) / 100) * lik_xs)
+  )
+) |>
+  mutate(
+    bf_biased = round(marg_lik / like_fair, 3),
+    bf_fair = round(like_fair / marg_lik, 3),
+    post_biased = round(bf_biased / (bf_biased + 1), 3),
+    marg_lik = round(marg_lik, 5)
+  )
+```
+
+###
+
+Some analysts prefer reporting a Bayes factor $K$ because it avoids choosing a prior probability between hypotheses, yet `bf_biased` swings from `3.040` in favor of bias (`post_biased = 0.752`) to `0.467` against bias (`post_biased = 0.318`) depending solely on how the biased prior distributes weight across `x`. Defining composite hypotheses can be just as subjective as choosing a prior probability.
+
+### Exercise 9
+
+To trace that sensitivity systematically, sweep symmetric two-point biased priors (`low_p = 0.50 - delta` and `high_p = 0.50 + delta` with probability `0.50` each) across bias magnitudes `delta` from `0.01` to `0.20` in steps of `0.01`. Replace the code in that chunk to compute `marg_lik` and `bf_biased_vs_fair = marg_lik / like_fair`, displaying the rows from `delta = 0.04` to `delta = 0.13`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-9
+#| echo: false
+learnr2::question(
+  "To trace that sensitivity systematically, sweep symmetric two-point biased priors (low_p = 0.50 - delta and high_p = 0.50 + delta with probability 0.50 each) across bias magnitudes delta from 0.01 to 0.20 in steps of 0.01. Replace the code in that chunk to compute marg_lik and bf_biased_vs_fair = marg_lik / like_fair, displaying the rows from delta = 0.04 to delta = 0.13. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-9-answer
+#| echo: true
+like_fair <- dbinom(140, size = 250, prob = 0.50)
+
+tibble(delta = seq(0.01, 0.20, by = 0.01)) |>
+  mutate(
+    low_p = 0.50 - delta,
+    high_p = 0.50 + delta,
+    marg_lik = 0.5 * dbinom(140, size = 250, prob = low_p) +
+      0.5 * dbinom(140, size = 250, prob = high_p),
+    bf_biased_vs_fair = marg_lik / like_fair
+  ) |>
+  filter(between(delta, 0.04, 0.13))
+```
+
+###
+
+The Bayes factor in favor of bias peaks at `3.04` when `delta = 0.06` (`0.44` or `0.56`) and stays above `1` through `delta = 0.10` (`1.33`). Once the assumed bias reaches `delta = 0.11` (`0.39` or `0.61`), `bf_biased_vs_fair` drops to `0.831`, meaning 140 heads out of 250 spins is more consistent with a fair coin than with an 11-point bias.
+
+### Exercise 10
+
+Replace the table output in that chunk with a line and point plot of `bf_biased_vs_fair` across `delta` (`0.01` to `0.20`), adding dashed horizontal reference lines at `1` (equal support), at the biased triangle Bayes factor (`0.835`), and at the biased uniform Bayes factor (`0.467`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayesian-hypothesis-testing-10
+#| echo: false
+learnr2::question(
+  "Replace the table output in that chunk with a line and point plot of bf_biased_vs_fair across delta (0.01 to 0.20), adding dashed horizontal reference lines at 1 (equal support), at the biased triangle Bayes factor (0.835), and at the biased uniform Bayes factor (0.467). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-10-answer
+#| echo: true
+#| fig-alt: "Rough line and point plot of the Bayes factor P(D | Biased) / P(D | Fair) across symmetric two-point bias magnitudes delta from 0.01 to 0.20, rising to 3.04 at delta = 0.06 before falling below three dashed reference lines at 1.00, 0.835, and 0.467."
+idx <- 0:100
+xs <- idx / 100
+lik_xs <- dbinom(140, size = 250, prob = xs)
+like_fair <- dbinom(140, size = 250, prob = 0.50)
+bf_tri <- sum((if_else(idx == 50, 0, pmin(idx, 100 - idx)) / 2450) * lik_xs) / like_fair
+bf_unif <- sum((if_else(idx == 50, 0, 1) / 100) * lik_xs) / like_fair
+
+tibble(delta = seq(0.01, 0.20, by = 0.01)) |>
+  mutate(
+    bf_biased_vs_fair = (0.5 * dbinom(140, size = 250, prob = 0.50 - delta) +
+      0.5 * dbinom(140, size = 250, prob = 0.50 + delta)) / like_fair
+  ) |>
+  ggplot(aes(x = delta, y = bf_biased_vs_fair)) +
+  geom_hline(yintercept = c(1, bf_tri, bf_unif), linetype = "dashed") +
+  geom_line() +
+  geom_point()
+```
+
+###
+
+The curve makes it visually clear why the diffuse priors lose to the fair coin: both the triangle (`0.835`) and uniform (`0.467`) priors average small-bias values where $K > 1$ together with large-bias values beyond `0.11` where $K$ plunges toward zero. Adding labels for the three reference lines and formatting `delta` as percentage points will turn this into a self-explanatory chart.
+
+### Exercise 11
+
+Improve the sensitivity plot. Color and label the three horizontal reference lines (`"Equal support (K = 1.00)"`, `"Biased triangle (K = 0.84)"`, and `"Biased uniform (K = 0.47)"`), format the x-axis as whole percentages, drop the legend title, give it a minimal theme, and add a Title Case title, a subtitle stating the main finding, human-readable axis labels, and a caption naming the spin data and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayesian-hypothesis-testing-11
+#| echo: false
+learnr2::question(
+  "Improve the sensitivity plot. Color and label the three horizontal reference lines (\"Equal support (K = 1.00)\", \"Biased triangle (K = 0.84)\", and \"Biased uniform (K = 0.47)\"), format the x-axis as whole percentages, drop the legend title, give it a minimal theme, and add a Title Case title, a subtitle stating the main finding, human-readable axis labels, and a caption naming the spin data and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-hypothesis-testing-11-answer
+#| echo: true
+#| fig-alt: "Polished line and point chart of the Bayes factor P(D | Biased) / P(D | Fair) for 140 heads in 250 euro spins across symmetric two-point biases from 1% to 20%. The Bayes factor peaks at 3.04 at a 6% bias, drops below 1.00 above a 10% bias, and sits above the dashed Biased triangle (0.84) and Biased uniform (0.47) benchmarks."
+idx <- 0:100
+xs <- idx / 100
+lik_xs <- dbinom(140, size = 250, prob = xs)
+like_fair <- dbinom(140, size = 250, prob = 0.50)
+
+benchmarks <- tibble(
+  benchmark = fct_inorder(c(
+    "Equal support (K = 1.00)",
+    "Biased triangle (K = 0.84)",
+    "Biased uniform (K = 0.47)"
+  )),
+  y = c(
+    1,
+    sum((if_else(idx == 50, 0, pmin(idx, 100 - idx)) / 2450) * lik_xs) / like_fair,
+    sum((if_else(idx == 50, 0, 1) / 100) * lik_xs) / like_fair
+  )
+)
+
+tibble(delta = seq(0.01, 0.20, by = 0.01)) |>
+  mutate(
+    bf_biased_vs_fair = (0.5 * dbinom(140, size = 250, prob = 0.50 - delta) +
+      0.5 * dbinom(140, size = 250, prob = 0.50 + delta)) / like_fair
+  ) |>
+  ggplot(aes(x = delta, y = bf_biased_vs_fair)) +
+  geom_hline(
+    data = benchmarks,
+    aes(yintercept = y, color = benchmark),
+    linetype = "dashed",
+    linewidth = 0.7
+  ) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 1.8) +
+  scale_x_continuous(labels = scales::label_percent(accuracy = 1)) +
+  theme_minimal() +
+  labs(
+    title = "Bayes Factor Sensitivity for the Belgian Euro Coin",
+    subtitle = "Moderate two-point biases favor bias up to K = 3.04, while diffuse priors favor a fair coin",
+    x = "Assumed Symmetric Bias Magnitude (± Percentage Points Around 50%)",
+    y = "Bayes Factor K = P(Data | Biased) / P(Data | Fair)",
+    color = NULL,
+    caption = "140 heads and 110 tails in 250 spins on edge\nSource: David MacKay, Information Theory, Inference, and Learning Algorithms (2003)"
+  )
+```
+
+###
+
+Bayesian hypothesis testing improves on binary significance tests by measuring evidence on a continuum, yet even a continuous Bayes factor answers a narrow yes-or-no question about fairness. Posterior distributions pay off far more directly when we use them to predict future outcomes and make sequential decisions.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add Euro Bayes factor sensitivity plot
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: bayesian-hypothesis-testing-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add Euro Bayes factor sensitivity plot In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9b2d4e1 (HEAD -> main, origin/main) Add Euro Bayes factor sensitivity plot
+a7c03f4 Initial commit
+```
+
+###
+
+Next we turn from testing a static hypothesis to making sequential decisions under uncertainty with the Bayesian bandit algorithm.
+
+## Bayesian bandits
+
+A casino slot machine is called a "one-armed bandit" because it has a handle like an arm and takes money like a bandit. When several machines have different, unknown win probabilities, the Bayesian bandit strategy updates a posterior distribution for each machine after every pull to balance *exploration* (learning about uncertain machines) with *exploitation* (playing the best-performing machine).
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that initializes uniform prior beliefs across `x = (0:100) / 100` (`prior = 1 / 101`) for four slot machines (`machine = 1:4`), and summarizes each machine's grid length (`n_grid`), total prior probability (`total_prob`), `prior_mean`, and 90% credible interval bounds (`ci_low` and `ci_high`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that initializes uniform prior beliefs across x = (0:100) / 100 (prior = 1 / 101) for four slot machines (machine = 1:4), and summarizes each machine's grid length (n_grid), total prior probability (total_prob), prior_mean, and 90% credible interval bounds (ci_low and ci_high). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-1-answer
+#| echo: true
+expand_grid(machine = 1:4, x = (0:100) / 100) |>
+  mutate(
+    prior = 1 / 101,
+    cdf = cumsum(prior),
+    .by = machine
+  ) |>
+  summarize(
+    n_grid = n(),
+    total_prob = sum(prior),
+    prior_mean = sum(x * prior),
+    ci_low = x[which(cdf >= 0.05)[1]],
+    ci_high = x[which(cdf >= 0.95)[1]],
+    .by = machine
+  )
+```
+
+###
+
+Before pulling any handle, all four machines share the exact same uniform belief with mean `0.50` and a 90% credible interval stretching from `0.05` to `0.95`. Because we have no reason to prefer one machine over another yet, only observed wins and losses can separate them.
+
+### Exercise 2
+
+On a single play of a machine with win probability `x`, the likelihood of a win is `x` and the likelihood of a loss is `1 - x`. Replace the code in that chunk to update a single machine's uniform prior over `x = (0:100) / 100` separately after one win (`post_win`) and after one loss (`post_loss`), summarizing `mean_after_win` and `mean_after_loss`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-2
+#| echo: false
+learnr2::question(
+  "On a single play of a machine with win probability x, the likelihood of a win is x and the likelihood of a loss is 1 - x. Replace the code in that chunk to update a single machine's uniform prior over x = (0:100) / 100 separately after one win (post_win) and after one loss (post_loss), summarizing mean_after_win and mean_after_loss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-2-answer
+#| echo: true
+tibble(
+  x = (0:100) / 100,
+  prior = 1 / 101,
+  post_win = (prior * x) / sum(prior * x),
+  post_loss = (prior * (1 - x)) / sum(prior * (1 - x))
+) |>
+  summarize(
+    mean_after_win = sum(x * post_win),
+    mean_after_loss = sum(x * post_loss)
+  )
+```
+
+###
+
+One win lifts the posterior mean on the 101-point grid from `0.50` to `0.67` and zeroes out `x = 0`, whereas one loss pulls the posterior mean down to `0.33` and zeroes out `x = 1`. Every subsequent pull multiplies by `x` or `1 - x` and normalizes again.
+
+### Exercise 3
+
+Suppose you play one machine 10 times and observe one win followed by nine losses (`c("W", rep("L", 9))`). Replace the code in that chunk to sequentially update the uniform prior across those 10 outcomes and summarize `map`, `post_mean`, `ci_low`, and `ci_high` (90% credible interval). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-3
+#| echo: false
+learnr2::question(
+  "Suppose you play one machine 10 times and observe one win followed by nine losses (c(\"W\", rep(\"L\", 9))). Replace the code in that chunk to sequentially update the uniform prior across those 10 outcomes and summarize map, post_mean, ci_low, and ci_high (90% credible interval). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-3-answer
+#| echo: true
+xs <- (0:100) / 100
+outcomes <- c("W", rep("L", 9))
+
+post_10 <- reduce(
+  outcomes,
+  \(prob, out) {
+    lik <- if (out == "W") xs else 1 - xs
+    (prob * lik) / sum(prob * lik)
+  },
+  .init = rep(1 / 101, 101)
+)
+
+tibble(x = xs, posterior = post_10, cdf = cumsum(posterior)) |>
+  summarize(
+    map = x[which.max(posterior)],
+    post_mean = sum(x * posterior),
+    ci_low = x[which(cdf >= 0.05)[1]],
+    ci_high = x[which(cdf >= 0.95)[1]]
+  )
+```
+
+###
+
+The posterior peaks at `map = 0.10` (matching the 1-in-10 win rate), while its right tail pulls `post_mean` up to `0.167` with a wide 90% credible interval from `0.03` to `0.36`. Ten plays rule out very high payout rates while leaving plenty of uncertainty below `0.36`.
+
+### Exercise 4
+
+Now suppose our four machines have hidden win probabilities `actual_probs = c(0.10, 0.20, 0.30, 0.40)`, unknown to the player. Replace the code in that chunk so that, starting with `set.seed(1)`, it simulates playing each machine `10` times in order (`machine = rep(1:4, each = 10)`, drawing wins with `rbinom(40, size = 1, prob = actual_p)`) and summarizes `plays`, `wins`, and `sample_win_rate` for each machine alongside `actual_p`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-4
+#| echo: false
+learnr2::question(
+  "Now suppose our four machines have hidden win probabilities actual_probs = c(0.10, 0.20, 0.30, 0.40), unknown to the player. Replace the code in that chunk so that, starting with set.seed(1), it simulates playing each machine 10 times in order (machine = rep(1:4, each = 10), drawing wins with rbinom(40, size = 1, prob = actual_p)) and summarizes plays, wins, and sample_win_rate for each machine alongside actual_p. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-4-answer
+#| echo: true
+set.seed(1)
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+
+tibble(
+  machine = rep(1:4, each = 10),
+  actual_p = actual_probs[machine],
+  win = rbinom(40, size = 1, prob = actual_p)
+) |>
+  summarize(
+    plays = n(),
+    wins = sum(win),
+    sample_win_rate = mean(win),
+    .by = c(machine, actual_p)
+  )
+```
+
+###
+
+Across 10 plays each, Machine 4 won `4` times (`0.40`), yet Machine 1 (`actual_p = 0.10`) got lucky with `2` wins (`0.20`), beating Machine 2 (`1` win) and tying Machine 3 (`2` wins). Equal exploration also yielded only `9` total wins across `40` pulls because three-quarters of the pulls went to inferior machines.
+
+### Exercise 5
+
+Extend that `set.seed(1)` 40-play simulation to update each machine's 101-point uniform prior using its simulated `wins` and losses (`plays - wins`), and summarize `actual_p`, `wins`, `post_mean`, `ci_low`, and `ci_high` (90% credible interval) for all four machines. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-5
+#| echo: false
+learnr2::question(
+  "Extend that set.seed(1) 40-play simulation to update each machine's 101-point uniform prior using its simulated wins and losses (plays - wins), and summarize actual_p, wins, post_mean, ci_low, and ci_high (90% credible interval) for all four machines. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-5-answer
+#| echo: true
+set.seed(1)
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+
+equal_summary <- tibble(
+  machine = rep(1:4, each = 10),
+  actual_p = actual_probs[machine],
+  win = rbinom(40, size = 1, prob = actual_p)
+) |>
+  summarize(plays = n(), wins = sum(win), .by = c(machine, actual_p))
+
+expand_grid(machine = 1:4, x = (0:100) / 100) |>
+  left_join(equal_summary, by = "machine") |>
+  mutate(
+    prior = 1 / 101,
+    posterior = (prior * x^wins * (1 - x)^(plays - wins)) /
+      sum(prior * x^wins * (1 - x)^(plays - wins)),
+    cdf = cumsum(posterior),
+    .by = machine
+  ) |>
+  summarize(
+    actual_p = first(actual_p),
+    wins = first(wins),
+    post_mean = sum(x * posterior),
+    ci_low = x[which(cdf >= 0.05)[1]],
+    ci_high = x[which(cdf >= 0.95)[1]],
+    .by = machine
+  )
+```
+
+###
+
+Every 90% credible interval contains its true `actual_p`, yet all four intervals overlap heavily: Machine 4 spans `0.20` to `0.65` (`post_mean = 0.417`), while Machines 1 and 3 both span `0.08` to `0.47` (`post_mean = 0.250`). Committing exclusively to the highest posterior mean too early risks locking onto a lucky runner-up, while playing all machines equally forever wastes pulls on known losers.
+
+### Exercise 6
+
+[Thompson sampling](https://en.wikipedia.org/wiki/Thompson_sampling) chooses each machine in proportion to its *probability of superiority* (the probability that its win rate is the highest). Using those four posteriors after 10 plays each, call `set.seed(1)` again, draw `1000` random values `sampled_p` with replacement from each machine's posterior (`prob = posterior`) across `draw_id = 1:1000`, find which machine has the highest draw in each `draw_id`, and summarize `prob_superior` by machine. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-6
+#| echo: false
+learnr2::question(
+  "Thompson sampling chooses each machine in proportion to its probability of superiority (the probability that its win rate is the highest). Using those four posteriors after 10 plays each, call set.seed(1) again, draw 1000 random values sampled_p with replacement from each machine's posterior (prob = posterior) across draw_id = 1:1000, find which machine has the highest draw in each draw_id, and summarize prob_superior by machine. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-6-answer
+#| echo: true
+set.seed(1)
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+
+equal_summary <- tibble(
+  machine = rep(1:4, each = 10),
+  actual_p = actual_probs[machine],
+  win = rbinom(40, size = 1, prob = actual_p)
+) |>
+  summarize(plays = n(), wins = sum(win), .by = c(machine, actual_p))
+
+beliefs_40 <- expand_grid(machine = 1:4, x = (0:100) / 100) |>
+  left_join(equal_summary, by = "machine") |>
+  mutate(
+    posterior = (x^wins * (1 - x)^(plays - wins)) /
+      sum(x^wins * (1 - x)^(plays - wins)),
+    .by = machine
+  )
+
+set.seed(1)
+beliefs_40 |>
+  reframe(
+    draw_id = 1:1000,
+    sampled_p = sample(x, size = 1000, replace = TRUE, prob = posterior),
+    .by = machine
+  ) |>
+  mutate(best_machine = machine[which.max(sampled_p)], .by = draw_id) |>
+  summarize(prob_superior = mean(machine == best_machine), .by = machine)
+```
+
+###
+
+Machine 4 comes out on top in `66.8%` of posterior draws (`0.668`), while Machines 1, 3, and 2 still lead in `15.0%`, `13.9%`, and `4.3%` of draws. Selecting machines according to these probabilities automatically focuses two-thirds of our next pulls on the leader while continuing to test the contenders.
+
+### Exercise 7
+
+We do not need 1,000 draws per turn to choose a machine: drawing a *single* value from each machine's posterior and picking `which.max()` selects each machine with that exact same probability of superiority. Verify this shortcut on `beliefs_40` by calling `set.seed(1)` before repeating the single-draw choice `1000` times and summarizing each machine's `chosen_share`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-7
+#| echo: false
+learnr2::question(
+  "We do not need 1,000 draws per turn to choose a machine: drawing a single value from each machine's posterior and picking which.max() selects each machine with that exact same probability of superiority. Verify this shortcut on beliefs_40 by calling set.seed(1) before repeating the single-draw choice 1000 times and summarizing each machine's chosen_share. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-7-answer
+#| echo: true
+set.seed(1)
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+xs <- (0:100) / 100
+
+equal_summary <- tibble(
+  machine = rep(1:4, each = 10),
+  win = rbinom(40, size = 1, prob = actual_probs[machine])
+) |>
+  summarize(plays = n(), wins = sum(win), .by = machine)
+
+post_list <- map(1:4, \(m) {
+  w <- equal_summary$wins[m]
+  l <- equal_summary$plays[m] - w
+  (xs^w * (1 - xs)^l) / sum(xs^w * (1 - xs)^l)
+})
+
+set.seed(1)
+choices <- replicate(1000, {
+  draws <- map_dbl(post_list, \(p) sample(xs, size = 1, prob = p))
+  which.max(draws)
+})
+
+tibble(machine = 1:4) |>
+  mutate(chosen_share = map_dbl(machine, \(m) mean(choices == m)))
+```
+
+###
+
+The single-draw selection frequencies (`0.148`, `0.046`, `0.155`, and `0.651`) match `prob_superior` (`0.150`, `0.043`, `0.139`, and `0.668`) within simulation noise. One random draw per machine followed by `which.max()` is the entire decision rule of Thompson sampling.
+
+### Exercise 8
+
+Now put choose, play, and update together from scratch. Replace the code in that chunk with a `set.seed(1)` simulation starting from four fresh uniform priors on `xs = (0:100) / 100` (`post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)`) across `100` plays: on each play `t`, draw one value `sample(xs, size = 1, prob = post_mat[m, ])` for `m` in `1:4`, pick `chosen <- which.max(draws)`, simulate `win <- rbinom(1, size = 1, prob = actual_probs[chosen])`, update row `chosen` of `post_mat`, and record `play`, `machine`, `actual_p`, and `win`. Display the first `10` rows of the play log. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-8
+#| echo: false
+learnr2::question(
+  "Now put choose, play, and update together from scratch. Replace the code in that chunk with a set.seed(1) simulation starting from four fresh uniform priors on xs = (0:100) / 100 (post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)) across 100 plays: on each play t, draw one value sample(xs, size = 1, prob = post_mat[m, ]) for m in 1:4, pick chosen <- which.max(draws), simulate win <- rbinom(1, size = 1, prob = actual_probs[chosen]), update row chosen of post_mat, and record play, machine, actual_p, and win. Display the first 10 rows of the play log. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-8-answer
+#| echo: true
+set.seed(1)
+xs <- (0:100) / 100
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)
+history <- vector("list", 100)
+
+for (t in 1:100) {
+  draws <- vapply(1:4, \(m) sample(xs, size = 1, prob = post_mat[m, ]), numeric(1))
+  chosen <- which.max(draws)
+  win <- rbinom(1, size = 1, prob = actual_probs[chosen])
+  lik <- if (win == 1) xs else 1 - xs
+  post_mat[chosen, ] <- (post_mat[chosen, ] * lik) / sum(post_mat[chosen, ] * lik)
+  history[[t]] <- tibble(play = t, machine = chosen, actual_p = actual_probs[chosen], win = win)
+}
+
+bind_rows(history) |>
+  slice_head(n = 10)
+```
+
+###
+
+In the very first four plays, Thompson sampling tries all four machines (`4`, `2`, `3`, and `1`) without any hard-coded exploration phase: whenever an early pull loses (`win = 0`), its posterior shifts downward, making the unplayed uniform machines more likely to produce the highest random draw on the next turn.
+
+### Exercise 9
+
+Using that same `set.seed(1)` 100-play simulation, replace the final display step so that it summarizes all four machines at play `100` with `actual_p`, `times_played`, `wins`, final `post_mean`, and final 90% credible interval bounds (`ci_low` and `ci_high`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-9
+#| echo: false
+learnr2::question(
+  "Using that same set.seed(1) 100-play simulation, replace the final display step so that it summarizes all four machines at play 100 with actual_p, times_played, wins, final post_mean, and final 90% credible interval bounds (ci_low and ci_high). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-9-answer
+#| echo: true
+set.seed(1)
+xs <- (0:100) / 100
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)
+history <- vector("list", 100)
+
+for (t in 1:100) {
+  draws <- vapply(1:4, \(m) sample(xs, size = 1, prob = post_mat[m, ]), numeric(1))
+  chosen <- which.max(draws)
+  win <- rbinom(1, size = 1, prob = actual_probs[chosen])
+  lik <- if (win == 1) xs else 1 - xs
+  post_mat[chosen, ] <- (post_mat[chosen, ] * lik) / sum(post_mat[chosen, ] * lik)
+  history[[t]] <- tibble(play = t, machine = chosen, actual_p = actual_probs[chosen], win = win)
+}
+
+play_counts <- bind_rows(history) |>
+  summarize(times_played = n(), wins = sum(win), .by = machine)
+
+expand_grid(machine = 1:4, idx = 1:101) |>
+  mutate(
+    x = xs[idx],
+    posterior = map2_dbl(machine, idx, \(m, j) post_mat[m, j])
+  ) |>
+  mutate(cdf = cumsum(posterior), .by = machine) |>
+  summarize(
+    post_mean = sum(x * posterior),
+    ci_low = x[which(cdf >= 0.05)[1]],
+    ci_high = x[which(cdf >= 0.95)[1]],
+    .by = machine
+  ) |>
+  mutate(actual_p = actual_probs[machine], .after = machine) |>
+  left_join(play_counts, by = "machine") |>
+  relocate(times_played, wins, .after = actual_p)
+```
+
+###
+
+Play counts line up in exact order of the hidden win probabilities (`6`, `11`, `15`, and `68`), with more than two-thirds of all pulls going to Machine 4 (`34` wins). Machine 1's 90% credible interval remains wide (`0.00` to `0.34`), which is a feature rather than a flaw: our goal is playing the best machine, not estimating weak machines precisely.
+
+### Exercise 10
+
+To compare cumulative reward against pure exploration, replace the summary at the bottom of that `set.seed(1)` simulation with a checkpoint table at `play %in% c(25, 50, 75, 100)` showing cumulative realized wins (`cum_wins`), cumulative expected wins (`cum_expected = cumsum(actual_p)`), expected wins under equal exploration (`equal_expected = 0.25 * play`), and expected wins for an oracle that plays Machine 4 every time (`oracle_expected = 0.40 * play`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayesian-bandits-10
+#| echo: false
+learnr2::question(
+  "To compare cumulative reward against pure exploration, replace the summary at the bottom of that set.seed(1) simulation with a checkpoint table at play %in% c(25, 50, 75, 100) showing cumulative realized wins (cum_wins), cumulative expected wins (cum_expected = cumsum(actual_p)), expected wins under equal exploration (equal_expected = 0.25 * play), and expected wins for an oracle that plays Machine 4 every time (oracle_expected = 0.40 * play). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-10-answer
+#| echo: true
+set.seed(1)
+xs <- (0:100) / 100
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)
+history <- vector("list", 100)
+
+for (t in 1:100) {
+  draws <- vapply(1:4, \(m) sample(xs, size = 1, prob = post_mat[m, ]), numeric(1))
+  chosen <- which.max(draws)
+  win <- rbinom(1, size = 1, prob = actual_probs[chosen])
+  lik <- if (win == 1) xs else 1 - xs
+  post_mat[chosen, ] <- (post_mat[chosen, ] * lik) / sum(post_mat[chosen, ] * lik)
+  history[[t]] <- tibble(play = t, machine = chosen, actual_p = actual_probs[chosen], win = win)
+}
+
+bind_rows(history) |>
+  mutate(
+    cum_wins = cumsum(win),
+    cum_expected = cumsum(actual_p),
+    equal_expected = 0.25 * play,
+    oracle_expected = 0.40 * play
+  ) |>
+  filter(play %in% c(25, 50, 75, 100)) |>
+  select(play, cum_wins, cum_expected, equal_expected, oracle_expected)
+```
+
+###
+
+Through play `25`, `cum_expected` (`6.70`) barely leads equal exploration (`6.25`) while the algorithm tests all four arms. By play `100`, Thompson sampling accumulates `34.5` expected wins (`40` realized wins), capturing nearly two-thirds of the `15`-win gap between blind equal exploration (`25.0`) and an omniscient oracle (`40.0`).
+
+### Exercise 11
+
+Replace the checkpoint table at the bottom of that `set.seed(1)` simulation with a line plot of cumulative plays `cum_plays` across `play` (`1` to `100`) for each of the four machines, adding a dashed diagonal reference line `y = play / 4` representing equal exploration. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayesian-bandits-11
+#| echo: false
+learnr2::question(
+  "Replace the checkpoint table at the bottom of that set.seed(1) simulation with a line plot of cumulative plays cum_plays across play (1 to 100) for each of the four machines, adding a dashed diagonal reference line y = play / 4 representing equal exploration. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-11-answer
+#| echo: true
+#| fig-alt: "Rough line chart of cumulative plays from play 1 to play 100 for four slot machines under Thompson sampling, alongside a dashed diagonal line of slope 0.25 for equal exploration. All four trajectories hug the diagonal for the first 20 plays before Machine 4 climbs steeply to 68 plays while Machines 1, 2, and 3 flatten out at 6, 11, and 15 plays."
+set.seed(1)
+xs <- (0:100) / 100
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)
+history <- vector("list", 100)
+
+for (t in 1:100) {
+  draws <- vapply(1:4, \(m) sample(xs, size = 1, prob = post_mat[m, ]), numeric(1))
+  chosen <- which.max(draws)
+  win <- rbinom(1, size = 1, prob = actual_probs[chosen])
+  lik <- if (win == 1) xs else 1 - xs
+  post_mat[chosen, ] <- (post_mat[chosen, ] * lik) / sum(post_mat[chosen, ] * lik)
+  history[[t]] <- tibble(play = t, machine = chosen, actual_p = actual_probs[chosen], win = win)
+}
+
+bandit_log <- bind_rows(history)
+
+expand_grid(play = 1:100, machine = 1:4) |>
+  left_join(bandit_log |> transmute(play, machine, played = 1L), by = c("play", "machine")) |>
+  replace_na(list(played = 0L)) |>
+  mutate(
+    cum_plays = cumsum(played),
+    machine_id = factor(machine),
+    .by = machine
+  ) |>
+  ggplot(aes(x = play, y = cum_plays, color = machine_id)) +
+  geom_abline(intercept = 0, slope = 0.25, linetype = "dashed") +
+  geom_line()
+```
+
+###
+
+All four curves stay braided around the dashed `0.25` equal-exploration line through roughly play `20` (`3`, `7`, `4`, and `6` plays), then diverge sharply once Machine 4 strings together wins. Labeling each series with its true win rate and polishing the axes will make the exploration-to-exploitation shift immediately legible.
+
+### Exercise 12
+
+Improve the cumulative-plays plot. Label the four legend entries `"Machine 1 (10% win rate)"` through `"Machine 4 (40% win rate)"`, drop the legend title, keep the dashed `y = play / 4` equal-exploration reference line, give it a minimal theme, and add a Title Case title, a subtitle stating the main finding, human-readable axis labels, and a caption naming the simulation parameters, total wins, and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayesian-bandits-12
+#| echo: false
+learnr2::question(
+  "Improve the cumulative-plays plot. Label the four legend entries \"Machine 1 (10% win rate)\" through \"Machine 4 (40% win rate)\", drop the legend title, keep the dashed y = play / 4 equal-exploration reference line, give it a minimal theme, and add a Title Case title, a subtitle stating the main finding, human-readable axis labels, and a caption naming the simulation parameters, total wins, and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayesian-bandits-12-answer
+#| echo: true
+#| fig-alt: "Polished line chart of cumulative slot-machine plays across 100 pulls under Thompson sampling, labeled Machine 1 (10% win rate) through Machine 4 (40% win rate), with a dashed diagonal reference line for equal exploration. After exploring all four arms near the diagonal for the first 20 pulls, Thompson sampling directs 68 of 100 pulls to the 40% machine, leaving the 30%, 20%, and 10% machines at 15, 11, and 6 pulls."
+set.seed(1)
+xs <- (0:100) / 100
+actual_probs <- c(0.10, 0.20, 0.30, 0.40)
+post_mat <- matrix(1 / 101, nrow = 4, ncol = 101)
+history <- vector("list", 100)
+
+for (t in 1:100) {
+  draws <- vapply(1:4, \(m) sample(xs, size = 1, prob = post_mat[m, ]), numeric(1))
+  chosen <- which.max(draws)
+  win <- rbinom(1, size = 1, prob = actual_probs[chosen])
+  lik <- if (win == 1) xs else 1 - xs
+  post_mat[chosen, ] <- (post_mat[chosen, ] * lik) / sum(post_mat[chosen, ] * lik)
+  history[[t]] <- tibble(play = t, machine = chosen, actual_p = actual_probs[chosen], win = win)
+}
+
+bandit_log <- bind_rows(history)
+
+expand_grid(play = 1:100, machine = 1:4) |>
+  left_join(bandit_log |> transmute(play, machine, played = 1L), by = c("play", "machine")) |>
+  replace_na(list(played = 0L)) |>
+  mutate(
+    cum_plays = cumsum(played),
+    machine_label = fct_inorder(paste0("Machine ", machine, " (", actual_probs[machine] * 100, "% win rate)")),
+    .by = machine
+  ) |>
+  ggplot(aes(x = play, y = cum_plays, color = machine_label)) +
+  geom_abline(intercept = 0, slope = 0.25, linetype = "dashed", color = "grey45") +
+  geom_line(linewidth = 0.9) +
+  theme_minimal() +
+  labs(
+    title = "Cumulative Slot-Machine Plays Under Thompson Sampling",
+    subtitle = "After roughly 20 exploratory pulls, Thompson sampling directs 68 of 100 plays to the 40% machine",
+    x = "Play Number",
+    y = "Cumulative Times Played",
+    color = NULL,
+    caption = "100 simulated pulls (set.seed(1), 40 realized wins), with dashed line for equal exploration (25 pulls each)\nSource: Simulation adapted from Allen B. Downey, Think Bayes (2nd ed., Ch. 10)"
+  )
+```
+
+###
+
+Notice that Machine 1 (`10%` win rate) is pulled only twice after play `20` (climbing from `3` to `6`), whereas Machine 3 (`30%` win rate) continues receiving occasional exploratory checks up to `15` plays because its posterior still overlaps Machine 4's lower tail.
+
+## Summary
+
+This tutorial covered [Chapter 10: Testing](https://allendowney.github.io/ThinkBayes2/chap10.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to compare competing hypotheses with marginal likelihoods and Bayes factors on the Belgian euro problem, test how sensitive those Bayes factors are to the definition of a biased coin, and balance exploration with exploitation across four slot machines using Thompson sampling.
+
+Whether the Belgian euro data favor fairness or bias depends on how we define "biased", and knowing whether a coin is biased is only useful when it helps us make better predictions and better decisions. Bayesian bandits and adaptive standardized testing are examples of Bayesian decision theory, where Bayes's theorem updates probability distributions as new data arrive and those posterior distributions guide actions that balance gathering more information with making the best use of the information we already have.
+
+For David MacKay's original discussion of the Belgian euro coin and marginal likelihoods, read Chapter 3 of [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/itprnn/book.pdf). For a comprehensive treatment of Thompson sampling and multi-armed bandits, read Russo, Van Roy, Kazerouni, Osband, and Wen's monograph, [*A Tutorial on Thompson Sampling*](https://web.stanford.edu/~bvr/pubs/TS_Tutorial.pdf).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/testing/blob/main/analysis.qmd
+```
+
+###
+
+Online standardized exams such as the adaptive SAT apply the same choose-play-update loop under item response theory, selecting each next question near the test-taker's current posterior mean ability so every answer yields maximum information.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/testing/
+```
+
+###
+
+In the next tutorial, comparing hypotheses about a single parameter extends to comparing two unknown groups side by side using joint posterior distributions.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "testing")
+```

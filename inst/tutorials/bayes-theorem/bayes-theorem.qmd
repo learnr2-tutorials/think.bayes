@@ -1,0 +1,1258 @@
+---
+title: "Bayes's Theorem"
+subtitle: "Updating discrete hypotheses with Bayes tables in the cookie, dice, and Monty Hall problems."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 2
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 2: Bayes's Theorem](https://allendowney.github.io/ThinkBayes2/chap02.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to build Bayes tables in R to update prior probabilities as new evidence arrives, track five polyhedral dice across repeated rolls, and analyze the Monty Hall problem and its host-bias variations by exact calculation and simulation. The book's code is in Python. These tutorials do the same analyses in R.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `bayes-theorem`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Bayes's Theorem"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named bayes-theorem. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Bayes's Theorem\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+When you have a complete dataset, you can compute a conditional probability $P(A|B)$ directly by filtering rows. When you do not have a complete dataset, Bayes's Theorem, $P(A|B) = P(A)\,P(B|A) / P(B)$, gives you a way to get from $P(B|A)$ to $P(A|B)$.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+```
+
+###
+
+The chapter starts with a version of an urn problem called the Cookie Problem: Bowl 1 contains 30 vanilla cookies and 10 chocolate cookies, while Bowl 2 contains 20 vanilla cookies and 20 chocolate cookies. If you choose one of the bowls at random and draw a vanilla cookie without looking, Bayes's Theorem tells you the probability that it came from Bowl 1.
+
+## Bayes tables and the dice problem
+
+Rewriting Bayes's Theorem with a hypothesis $H$ and a body of data $D$ gives $P(H|D) = P(H)\,P(D|H) / P(D)$. Under this diachronic interpretation, the probability of each hypothesis changes over time as new data updates a prior probability $P(H)$ into a posterior probability $P(H|D)$.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that solves the Cookie Problem in a one-row tibble. Set the prior probability of Bowl 1 to `0.5`, the probability of drawing vanilla from Bowl 1 to `30 / 40`, and the probability of drawing vanilla from Bowl 2 to `20 / 40`. Compute `p_vanilla` (the total probability of drawing a vanilla cookie) and `post_bowl1` (the posterior probability of Bowl 1 given a vanilla cookie). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that solves the Cookie Problem in a one-row tibble. Set the prior probability of Bowl 1 to 0.5, the probability of drawing vanilla from Bowl 1 to 30 / 40, and the probability of drawing vanilla from Bowl 2 to 20 / 40. Compute p_vanilla (the total probability of drawing a vanilla cookie) and post_bowl1 (the posterior probability of Bowl 1 given a vanilla cookie). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-1-answer
+#| echo: true
+tibble(
+  p_b1 = 0.5,
+  p_v_b1 = 30 / 40,
+  p_v_b2 = 20 / 40
+) |>
+  mutate(
+    p_vanilla = p_b1 * p_v_b1 + (1 - p_b1) * p_v_b2,
+    post_bowl1 = (p_b1 * p_v_b1) / p_vanilla
+  )
+```
+
+###
+
+By the law of total probability, the overall chance of drawing a vanilla cookie is 0.625, which matches 50 vanilla cookies out of 80 cookies across the two bowls. Applying Bayes's Theorem raises the probability of Bowl 1 from 0.5 to 0.6.
+
+### Exercise 2
+
+A Bayes table computes the posterior for every mutually exclusive, collectively exhaustive hypothesis at once. Replace the code in your working chunk with a two-row tibble for `"Bowl 1"` and `"Bowl 2"`, with columns `prior` (`0.5` each) and `likelihood` (`0.75` and `0.5` for drawing a vanilla cookie), then add `unnorm = prior * likelihood` and `posterior = unnorm / sum(unnorm)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-2
+#| echo: false
+learnr2::question(
+  "A Bayes table computes the posterior for every mutually exclusive, collectively exhaustive hypothesis at once. Replace the code in your working chunk with a two-row tibble for \"Bowl 1\" and \"Bowl 2\", with columns prior (0.5 each) and likelihood (0.75 and 0.5 for drawing a vanilla cookie), then add unnorm = prior * likelihood and posterior = unnorm / sum(unnorm). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-2-answer
+#| echo: true
+tibble(
+  bowl = c("Bowl 1", "Bowl 2"),
+  prior = c(0.5, 0.5),
+  likelihood = c(0.75, 0.5)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  )
+```
+
+###
+
+Notice that the likelihoods 0.75 and 0.5 add up to 1.25 rather than 1, because each is conditioned on a different hypothesis. Adding the unnormalized posteriors 0.375 and 0.25 gives the normalizing constant 0.625, and dividing by it forces the posteriors 0.6 and 0.4 to sum to 1.
+
+### Exercise 3
+
+Suppose you return that vanilla cookie to its bowl and draw a second cookie at random from the *same* bowl, and the second cookie is chocolate (`0.25` in Bowl 1 and `0.5` in Bowl 2). Modify the chunk so it uses the posterior after the vanilla draw as the prior for the chocolate draw and computes the new `posterior` for both bowls, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-3
+#| echo: false
+learnr2::question(
+  "Suppose you return that vanilla cookie to its bowl and draw a second cookie at random from the same bowl, and the second cookie is chocolate (0.25 in Bowl 1 and 0.5 in Bowl 2). Modify the chunk so it uses the posterior after the vanilla draw as the prior for the chocolate draw and computes the new posterior for both bowls, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-3-answer
+#| echo: true
+tibble(
+  bowl = c("Bowl 1", "Bowl 2"),
+  prior = c(0.5, 0.5),
+  like_vanilla = c(0.75, 0.5),
+  like_choc = c(0.25, 0.5)
+) |>
+  mutate(
+    post_1 = (prior * like_vanilla) / sum(prior * like_vanilla),
+    unnorm_2 = post_1 * like_choc,
+    posterior = round(unnorm_2 / sum(unnorm_2), 3)
+  )
+```
+
+###
+
+Using the first update's posterior (0.6 and 0.4) as the next update's prior is how Bayesian inference accumulates evidence draw by draw. Because chocolate cookies are twice as common in Bowl 2 (0.5 vs. 0.25), the second draw reverses the lead and leaves Bowl 1 at 0.429 and Bowl 2 at 0.571.
+
+### Exercise 4
+
+In 1994, plain M&M's were 20% yellow and 10% green. In 1996, after Mars introduced blue M&M's, the mix changed to 14% yellow and 20% green. Suppose a friend has one 1994 bag and one 1996 bag, draws one candy from each bag, and hands you one yellow M&M and one green M&M. Replace the code in your chunk with a Bayes table comparing the two equally likely hypotheses — `"Yellow 1994, Green 1996"` and `"Yellow 1996, Green 1994"` — with `posterior` rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-4
+#| echo: false
+learnr2::question(
+  "In 1994, plain M&M's were 20% yellow and 10% green. In 1996, after Mars introduced blue M&M's, the mix changed to 14% yellow and 20% green. Suppose a friend has one 1994 bag and one 1996 bag, draws one candy from each bag, and hands you one yellow M&M and one green M&M. Replace the code in your chunk with a Bayes table comparing the two equally likely hypotheses — \"Yellow 1994, Green 1996\" and \"Yellow 1996, Green 1994\" — with posterior rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-4-answer
+#| echo: true
+tibble(
+  hypothesis = c("Yellow 1994, Green 1996", "Yellow 1996, Green 1994"),
+  prior = c(0.5, 0.5),
+  likelihood = c(0.20 * 0.20, 0.14 * 0.10)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = round(unnorm / sum(unnorm), 3)
+  )
+```
+
+###
+
+Defining each hypothesis to specify which bag produced *both* candies lets you multiply the independent draw probabilities into likelihoods of 0.04 and 0.014. Normalizing gives a 0.741 posterior probability (20/27) that the yellow M&M came from the 1994 bag, versus 0.259 for the 1996 bag.
+
+### Exercise 5
+
+A Bayes table scales cleanly to more than two hypotheses. Suppose a box holds a 6-sided die, an 8-sided die, and a 12-sided die. You choose one die at random, roll it once, and observe a `1`. Replace the code in your chunk with a Bayes table for `sides = c(6, 8, 12)` that computes `prior`, `likelihood`, `unnorm`, and `posterior`, rounding the probability columns to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-5
+#| echo: false
+learnr2::question(
+  "A Bayes table scales cleanly to more than two hypotheses. Suppose a box holds a 6-sided die, an 8-sided die, and a 12-sided die. You choose one die at random, roll it once, and observe a 1. Replace the code in your chunk with a Bayes table for sides = c(6, 8, 12) that computes prior, likelihood, unnorm, and posterior, rounding the probability columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-5-answer
+#| echo: true
+tibble(
+  sides = c(6, 8, 12),
+  prior = 1 / 3,
+  likelihood = 1 / sides
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    across(-sides, \(x) round(x, 3))
+  )
+```
+
+###
+
+All three dice can roll a 1, yet the 6-sided die rises from 0.333 to 0.444 (4/9) while the 12-sided die falls to 0.222 (2/9). Smaller dice concentrate their probability across fewer faces, giving them higher likelihoods whenever an outcome fits on their faces.
+
+### Exercise 6
+
+Expand the box to five standard polyhedral dice with `4`, `6`, `8`, `12`, and `20` sides, equally likely at the start. Suppose you choose a die at random and roll a `6`. Update the Bayes table so any die with fewer than `6` sides has likelihood `0` and every die with at least `6` sides has likelihood `1 / sides`, rounding the probability columns to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-6
+#| echo: false
+learnr2::question(
+  "Expand the box to five standard polyhedral dice with 4, 6, 8, 12, and 20 sides, equally likely at the start. Suppose you choose a die at random and roll a 6. Update the Bayes table so any die with fewer than 6 sides has likelihood 0 and every die with at least 6 sides has likelihood 1 / sides, rounding the probability columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-6-answer
+#| echo: true
+tibble(
+  sides = c(4, 6, 8, 12, 20),
+  prior = 1 / 5,
+  likelihood = if_else(sides >= 6, 1 / sides, 0)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    across(-sides, \(x) round(x, 3))
+  )
+```
+
+###
+
+A 4-sided die cannot roll a 6, so its likelihood is 0 and its posterior drops permanently to 0. Among the four remaining dice, the 6-sided die leads at 0.392, more than triple the 20-sided die's 0.118.
+
+### Exercise 7
+
+Suppose you roll that same chosen die a second time and get an `8`. Modify the chunk so it updates the posteriors from the roll of `6` with this second roll of `8`, showing the prior, the posterior after roll 1 (`post_1`), and the posterior after roll 2 (`posterior`), rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-7
+#| echo: false
+learnr2::question(
+  "Suppose you roll that same chosen die a second time and get an 8. Modify the chunk so it updates the posteriors from the roll of 6 with this second roll of 8, showing the prior, the posterior after roll 1 (post_1), and the posterior after roll 2 (posterior), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-7-answer
+#| echo: true
+tibble(
+  sides = c(4, 6, 8, 12, 20),
+  prior = 1 / 5
+) |>
+  mutate(
+    unnorm_1 = prior * if_else(sides >= 6, 1 / sides, 0),
+    post_1 = unnorm_1 / sum(unnorm_1),
+    unnorm_2 = post_1 * if_else(sides >= 8, 1 / sides, 0),
+    posterior = unnorm_2 / sum(unnorm_2)
+  ) |>
+  select(sides, prior, post_1, posterior) |>
+  mutate(across(-sides, \(x) round(x, 3)))
+```
+
+###
+
+Rolling an 8 rules out the 6-sided die as well, sending its probability from 0.392 to 0. With both smaller dice gone, the 8-sided die jumps from 0.294 to 0.623, followed by 0.277 for the 12-sided die and 0.100 for the 20-sided die.
+
+### Exercise 8
+
+Now suppose you roll that chosen die four more times, giving the six-roll sequence `6, 8, 7, 7, 5, 4`. Replace the code in your chunk so it starts from the uniform five-die prior (`0.2` each), updates sequentially across all six rolls `c(6, 8, 7, 7, 5, 4)`, and prints the final `sides` and `posterior` rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-8
+#| echo: false
+learnr2::question(
+  "Now suppose you roll that chosen die four more times, giving the six-roll sequence 6, 8, 7, 7, 5, 4. Replace the code in your chunk so it starts from the uniform five-die prior (0.2 each), updates sequentially across all six rolls c(6, 8, 7, 7, 5, 4), and prints the final sides and posterior rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-8-answer
+#| echo: true
+reduce(
+  c(6, 8, 7, 7, 5, 4),
+  \(tbl, roll) {
+    tbl |>
+      mutate(
+        unnorm = posterior * if_else(sides >= roll, 1 / sides, 0),
+        posterior = unnorm / sum(unnorm)
+      ) |>
+      select(sides, posterior)
+  },
+  .init = tibble(sides = c(4, 6, 8, 12, 20), posterior = 1 / 5)
+) |>
+  mutate(posterior = round(posterior, 3))
+```
+
+###
+
+None of the last four rolls (7, 7, 5, 4) exceeds 8, so neither the 12-sided nor the 20-sided die is eliminated outright, yet every roll of 8 or less favors the 8-sided die because 1/8 exceeds 1/12 and 1/20. By the sixth roll, the 8-sided die reaches 0.916, leaving 0.080 for the 12-sided die and 0.004 for the 20-sided die.
+
+### Exercise 9
+
+Modify the chunk to keep the full step-by-step history from `Roll 0` (the uniform `0.2` prior) through `Roll 6` across `c(6, 8, 7, 7, 5, 4)`, and reshape it into a wide table with one row per die (`sides`) and one column per step (`Roll 0` through `Roll 6`), rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-9
+#| echo: false
+learnr2::question(
+  "Modify the chunk to keep the full step-by-step history from Roll 0 (the uniform 0.2 prior) through Roll 6 across c(6, 8, 7, 7, 5, 4), and reshape it into a wide table with one row per die (sides) and one column per step (Roll 0 through Roll 6), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-9-answer
+#| echo: true
+accumulate(
+  c(6, 8, 7, 7, 5, 4),
+  \(tbl, roll) {
+    tbl |>
+      mutate(
+        unnorm = posterior * if_else(sides >= roll, 1 / sides, 0),
+        posterior = unnorm / sum(unnorm)
+      ) |>
+      select(sides, posterior)
+  },
+  .init = tibble(sides = c(4, 6, 8, 12, 20), posterior = 1 / 5)
+) |>
+  imap(\(tbl, idx) mutate(tbl, step = paste0("Roll ", idx - 1))) |>
+  list_rbind() |>
+  pivot_wider(names_from = step, values_from = posterior) |>
+  mutate(across(-sides, \(x) round(x, 3)))
+```
+
+###
+
+Look at the 12-sided die across columns: its probability rises from 0.196 at Roll 1 to 0.277 at Roll 2 when the 6-sided die drops out, then erodes steadily to 0.218, 0.162, 0.115, and 0.080. Once a hypothesis hits 0, no later evidence can revive it, because multiplying a zero prior by any likelihood still produces 0.
+
+### Exercise 10
+
+Replace the wide table in your chunk with a line-and-point plot showing `posterior` on the y-axis across roll steps `0` through `6` on the x-axis, with a separate colored line for each die (`sides`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-10
+#| echo: false
+learnr2::question(
+  "Replace the wide table in your chunk with a line-and-point plot showing posterior on the y-axis across roll steps 0 through 6 on the x-axis, with a separate colored line for each die (sides). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-10-answer
+#| echo: true
+#| fig-alt: "Line and point plot of posterior probability from roll step 0 to 6 for 4-, 6-, 8-, 12-, and 20-sided dice. All five start at 0.20 at step 0, the 4-sided die drops to 0 at step 1, the 6-sided die rises to 0.39 at step 1 and drops to 0 at step 2, and the 8-sided die climbs above 0.91 by step 6."
+accumulate(
+  c(6, 8, 7, 7, 5, 4),
+  \(tbl, roll) {
+    tbl |>
+      mutate(
+        unnorm = posterior * if_else(sides >= roll, 1 / sides, 0),
+        posterior = unnorm / sum(unnorm)
+      ) |>
+      select(sides, posterior)
+  },
+  .init = tibble(sides = c(4, 6, 8, 12, 20), posterior = 1 / 5)
+) |>
+  imap(\(tbl, idx) mutate(tbl, roll_num = idx - 1)) |>
+  list_rbind() |>
+  mutate(die = factor(sides)) |>
+  ggplot(aes(x = roll_num, y = posterior, color = die)) +
+  geom_line() +
+  geom_point()
+```
+
+###
+
+The plot contrasts sudden falsification with gradual confirmation: rolls 1 and 2 drop the 4- and 6-sided dice straight to the horizontal axis, while rolls 3 through 6 bend the 8-sided curve smoothly toward 1. Showing each rolled value on the x-axis and percentages on the y-axis will make the chart self-explanatory.
+
+### Exercise 11
+
+Improve the plot. Label the x-axis ticks with both the step and the roll outcome (`"Prior"`, `"1: 6"`, `"2: 8"`, `"3: 7"`, `"4: 7"`, `"5: 5"`, `"6: 4"`), format the y-axis as percentages from 0% to 100%, label the legend `"Die"` with `"4-sided"` through `"20-sided"`, and give it a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-11
+#| echo: false
+learnr2::question(
+  "Improve the plot. Label the x-axis ticks with both the step and the roll outcome (\"Prior\", \"1: 6\", \"2: 8\", \"3: 7\", \"4: 7\", \"5: 5\", \"6: 4\"), format the y-axis as percentages from 0% to 100%, label the legend \"Die\" with \"4-sided\" through \"20-sided\", and give it a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-11-answer
+#| echo: true
+#| fig-alt: "Polished line and point chart of posterior probabilities across six rolls (6, 8, 7, 7, 5, 4) for 4-sided through 20-sided dice. Starting at 20% each, rolls of 6 and 8 eliminate the 4-sided and 6-sided dice, and four subsequent rolls of 8 or less raise the 8-sided die to 91.6%."
+accumulate(
+  c(6, 8, 7, 7, 5, 4),
+  \(tbl, roll) {
+    tbl |>
+      mutate(
+        unnorm = posterior * if_else(sides >= roll, 1 / sides, 0),
+        posterior = unnorm / sum(unnorm)
+      ) |>
+      select(sides, posterior)
+  },
+  .init = tibble(sides = c(4, 6, 8, 12, 20), posterior = 1 / 5)
+) |>
+  imap(\(tbl, idx) mutate(tbl, roll_num = idx - 1)) |>
+  list_rbind() |>
+  mutate(die = fct_inorder(paste0(sides, "-sided"))) |>
+  ggplot(aes(x = roll_num, y = posterior, color = die)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.2) +
+  scale_x_continuous(
+    breaks = 0:6,
+    labels = c("Prior", "1: 6", "2: 8", "3: 7", "4: 7", "5: 5", "6: 4")
+  ) +
+  scale_y_continuous(limits = c(0, 1), labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Die Probabilities Across Six Sequential Rolls",
+    subtitle = "Rolls of 6 and 8 eliminate smaller dice, and four lower rolls push the 8-sided die to 91.6%",
+    x = "Roll Step and Outcome",
+    y = "Posterior Probability",
+    color = "Die",
+    caption = "Five equally likely polyhedral dice updated sequentially\nSource: Think Bayes (2nd ed.), Chapter 2"
+  )
+```
+
+###
+
+Even at 91.6%, the 8-sided hypothesis remains provisional rather than certain: the 12-sided die still holds 8.0% and the 20-sided die holds 0.4%, and a seventh roll of 9 would immediately send the 8-sided die to 0%.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add sequential dice Bayes analysis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: bayes-tables-and-the-dice-problem-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add sequential dice Bayes analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8c4f1a2 (HEAD -> main, origin/main) Add sequential dice Bayes analysis
+a7c03f4 Initial commit
+```
+
+###
+
+Bayes's Theorem turns tricky conditional probability questions into a three-step divide-and-conquer routine: write down the hypotheses and the data, assign the priors, and compute the likelihood of the data under each hypothesis.
+
+## The Monty Hall problem
+
+On the game show *Let's Make a Deal*, host Monty Hall shows you three closed doors — numbered 1, 2, and 3 — hiding one car and two goats. Suppose you pick Door 1, and Monty opens Door 3 to reveal a goat before offering you the choice to stick with Door 1 or switch to Door 2.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that builds a Bayes table for `"Door 1"`, `"Door 2"`, and `"Door 3"` representing which door hides the car. Under the standard rules, Monty never opens your door or the car's door, and if the car is behind Door 1 he chooses between Doors 2 and 3 at random (`likelihood = c(1 / 2, 1, 0)` for the data that Monty opened Door 3). Compute `prior`, `likelihood`, `unnorm`, and `posterior`, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that builds a Bayes table for \"Door 1\", \"Door 2\", and \"Door 3\" representing which door hides the car. Under the standard rules, Monty never opens your door or the car's door, and if the car is behind Door 1 he chooses between Doors 2 and 3 at random (likelihood = c(1 / 2, 1, 0) for the data that Monty opened Door 3). Compute prior, likelihood, unnorm, and posterior, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-1-answer
+#| echo: true
+tibble(
+  door = c("Door 1", "Door 2", "Door 3"),
+  prior = 1 / 3,
+  likelihood = c(1 / 2, 1, 0)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    across(-door, \(x) round(x, 3))
+  )
+```
+
+###
+
+Many people have the strong intuition that two remaining closed doors must be 50-50, yet Door 1 stays at 0.333 (1/3) while Door 2 doubles to 0.667 (2/3). Opening Door 3 is twice as likely if the car is behind Door 2 (likelihood 1, because Monty was forced to open Door 3) as if the car is behind Door 1 (likelihood 0.5).
+
+### Exercise 2
+
+Now test Chapter 2's biased-host variation: suppose Monty *always* opens Door 2 when he has a choice, and opens Door 3 only when forced to because the car is behind Door 2. Replace the code in your working chunk with the Bayes table for the games in which you pick Door 1 and this biased Monty opens **Door 2**, rounding numeric columns to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-2
+#| echo: false
+learnr2::question(
+  "Now test Chapter 2's biased-host variation: suppose Monty always opens Door 2 when he has a choice, and opens Door 3 only when forced to because the car is behind Door 2. Replace the code in your working chunk with the Bayes table for the games in which you pick Door 1 and this biased Monty opens Door 2, rounding numeric columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-2-answer
+#| echo: true
+tibble(
+  door = c("Door 1", "Door 2", "Door 3"),
+  prior = 1 / 3,
+  likelihood = c(1, 0, 1)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    across(-door, \(x) round(x, 3))
+  )
+```
+
+###
+
+If the car is behind Door 1, this Monty always opens Door 2 (likelihood 1), and if the car is behind Door 3, he also must open Door 2 (likelihood 1). Because the likelihoods match, Door 1 and Door 3 tie at 0.500 each, so switching and sticking have the exact same chance of winning.
+
+### Exercise 3
+
+Keep that same biased Monty (who always opens Door 2 whenever he can), and update the Bayes table for the games in which you pick Door 1 and Monty instead opens **Door 3**, rounding numeric columns to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-3
+#| echo: false
+learnr2::question(
+  "Keep that same biased Monty (who always opens Door 2 whenever he can), and update the Bayes table for the games in which you pick Door 1 and Monty instead opens Door 3, rounding numeric columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-3-answer
+#| echo: true
+tibble(
+  door = c("Door 1", "Door 2", "Door 3"),
+  prior = 1 / 3,
+  likelihood = c(0, 1, 0)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    across(-door, \(x) round(x, 3))
+  )
+```
+
+###
+
+Had the car been behind Door 1, this Monty would have opened Door 2, so Door 1 gets a likelihood of 0. Seeing him open Door 3 proves with posterior probability 1 that the car is behind Door 2.
+
+### Exercise 4
+
+Generalize Monty's preference with `prob_open_3`: the probability Monty opens Door 3 when the car is behind Door 1 and he can choose either Door 2 or Door 3 (`0` always prefers Door 2, `0.5` is unbiased, and `1` always prefers Door 3). Build a grid over `prob_open_3 = seq(0, 1, by = 0.25)`, `opened = c("Door 2", "Door 3")`, and `door = c("Door 1", "Door 2", "Door 3")`. Compute a grouped Bayes update for each `(prob_open_3, opened)` pair, filter to the unopened door you would **switch** to, and display `prob_open_3`, `opened`, `switch_to`, `prob_opened` (the sum of `unnorm`), and `posterior`, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-4
+#| echo: false
+learnr2::question(
+  "Generalize Monty's preference with prob_open_3: the probability Monty opens Door 3 when the car is behind Door 1 and he can choose either Door 2 or Door 3 (0 always prefers Door 2, 0.5 is unbiased, and 1 always prefers Door 3). Build a grid over prob_open_3 = seq(0, 1, by = 0.25), opened = c(\"Door 2\", \"Door 3\"), and door = c(\"Door 1\", \"Door 2\", \"Door 3\"). Compute a grouped Bayes update for each (prob_open_3, opened) pair, filter to the unopened door you would switch to, and display prob_open_3, opened, switch_to, prob_opened (the sum of unnorm), and posterior, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-4-answer
+#| echo: true
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  opened = c("Door 2", "Door 3"),
+  door = c("Door 1", "Door 2", "Door 3")
+) |>
+  mutate(
+    prior = 1 / 3,
+    likelihood = case_when(
+      door == opened ~ 0,
+      door == "Door 1" & opened == "Door 3" ~ prob_open_3,
+      door == "Door 1" & opened == "Door 2" ~ 1 - prob_open_3,
+      .default = 1
+    )
+  ) |>
+  group_by(prob_open_3, opened) |>
+  mutate(
+    unnorm = prior * likelihood,
+    prob_opened = sum(unnorm),
+    posterior = unnorm / prob_opened
+  ) |>
+  ungroup() |>
+  filter(door != "Door 1", door != opened) |>
+  select(prob_open_3, opened, switch_to = door, prob_opened, posterior) |>
+  mutate(across(c(prob_opened, posterior), \(x) round(x, 3)))
+```
+
+###
+
+Across every host preference from 0 to 1, switching wins between 0.500 and 1.000 of the time and never drops below 0.500. Whenever Monty opens the door he avoids (`Door 3` at 0.25 or `Door 2` at 0.75), your posterior probability of winning by switching rises to 0.800.
+
+### Exercise 5
+
+Pipe that exact calculation (before rounding) into a summary grouped by `prob_open_3` that computes `overall_switch_win = round(sum(prob_opened * posterior), 3)`: your unconditional probability of winning by always switching, averaged across whichever door Monty opens. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-5
+#| echo: false
+learnr2::question(
+  "Pipe that exact calculation (before rounding) into a summary grouped by prob_open_3 that computes overall_switch_win = round(sum(prob_opened * posterior), 3): your unconditional probability of winning by always switching, averaged across whichever door Monty opens. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-5-answer
+#| echo: true
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  opened = c("Door 2", "Door 3"),
+  door = c("Door 1", "Door 2", "Door 3")
+) |>
+  mutate(
+    prior = 1 / 3,
+    likelihood = case_when(
+      door == opened ~ 0,
+      door == "Door 1" & opened == "Door 3" ~ prob_open_3,
+      door == "Door 1" & opened == "Door 2" ~ 1 - prob_open_3,
+      .default = 1
+    )
+  ) |>
+  group_by(prob_open_3, opened) |>
+  mutate(
+    unnorm = prior * likelihood,
+    prob_opened = sum(unnorm),
+    posterior = unnorm / prob_opened
+  ) |>
+  ungroup() |>
+  filter(door != "Door 1", door != opened) |>
+  group_by(prob_open_3) |>
+  summarize(overall_switch_win = round(sum(prob_opened * posterior), 3))
+```
+
+###
+
+At every value of `prob_open_3` from 0 to 1, `overall_switch_win` is 0.667 (2/3). Even at `prob_open_3 = 0`, Monty opens Door 2 two-thirds of the time (where switching wins 1/2) and Door 3 one-third of the time (where switching wins 1), and $(2/3)(1/2) + (1/3)(1) = 2/3$.
+
+### Exercise 6
+
+Verify the game mechanics by simulation. Replace the code in your chunk, starting with `set.seed(1)`, to simulate `10,000` plays of the classic unbiased Monty Hall game where you always start on Door 1: draw `car` uniformly from `1:3`, draw `monty_choice` uniformly from `c(2L, 3L)`, set `opened` to `monty_choice` when `car == 1L` and to the forced goat door (`6L - 1L - car`) otherwise, record `switch_to`, `stick_win`, and `switch_win`, and print the first 10 rows. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-6
+#| echo: false
+learnr2::question(
+  "Verify the game mechanics by simulation. Replace the code in your chunk, starting with set.seed(1), to simulate 10,000 plays of the classic unbiased Monty Hall game where you always start on Door 1: draw car uniformly from 1:3, draw monty_choice uniformly from c(2L, 3L), set opened to monty_choice when car == 1L and to the forced goat door (6L - 1L - car) otherwise, record switch_to, stick_win, and switch_win, and print the first 10 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-6-answer
+#| echo: true
+set.seed(1)
+tibble(
+  game = 1:10000,
+  car = sample(1:3, size = 10000, replace = TRUE),
+  monty_choice = sample(c(2L, 3L), size = 10000, replace = TRUE),
+  opened = if_else(car == 1L, monty_choice, 6L - 1L - car),
+  switch_to = 6L - 1L - opened,
+  stick_win = car == 1L,
+  switch_win = car == switch_to
+) |>
+  slice_head(n = 10)
+```
+
+###
+
+In these first 10 simulated games, sticking wins the 3 games where `car` started behind Door 1 (games 1, 3, and 5), while switching wins all 7 remaining games where `car` started behind Door 2 or Door 3. Because Monty must reveal the other goat whenever `car` is 2 or 3, `switch_to` lands directly on the car every single time.
+
+### Exercise 7
+
+Keep `set.seed(1)` and the same `10,000` simulated games in your chunk, and replace the 10-row preview with an overall summary computing `games`, `stick_rate`, and `switch_rate`, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-7
+#| echo: false
+learnr2::question(
+  "Keep set.seed(1) and the same 10,000 simulated games in your chunk, and replace the 10-row preview with an overall summary computing games, stick_rate, and switch_rate, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-7-answer
+#| echo: true
+set.seed(1)
+tibble(
+  game = 1:10000,
+  car = sample(1:3, size = 10000, replace = TRUE),
+  monty_choice = sample(c(2L, 3L), size = 10000, replace = TRUE),
+  opened = if_else(car == 1L, monty_choice, 6L - 1L - car),
+  switch_to = 6L - 1L - opened,
+  stick_win = car == 1L,
+  switch_win = car == switch_to
+) |>
+  summarize(
+    games = n(),
+    stick_rate = round(mean(stick_win), 3),
+    switch_rate = round(mean(switch_win), 3)
+  )
+```
+
+###
+
+Across 10,000 simulated plays, sticking wins 0.342 of games and switching wins 0.658, within a single percentage point of the exact 0.333 and 0.667 probabilities.
+
+### Exercise 8
+
+Modify that summary (keeping `set.seed(1)`) to group those `10,000` simulated games by `opened` so you can check the conditional win rates separately when Monty opened Door `2` versus Door `3`, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-8
+#| echo: false
+learnr2::question(
+  "Modify that summary (keeping set.seed(1)) to group those 10,000 simulated games by opened so you can check the conditional win rates separately when Monty opened Door 2 versus Door 3, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-8-answer
+#| echo: true
+set.seed(1)
+tibble(
+  game = 1:10000,
+  car = sample(1:3, size = 10000, replace = TRUE),
+  monty_choice = sample(c(2L, 3L), size = 10000, replace = TRUE),
+  opened = if_else(car == 1L, monty_choice, 6L - 1L - car),
+  switch_to = 6L - 1L - opened,
+  stick_win = car == 1L,
+  switch_win = car == switch_to
+) |>
+  group_by(opened) |>
+  summarize(
+    games = n(),
+    stick_rate = round(mean(stick_win), 3),
+    switch_rate = round(mean(switch_win), 3)
+  )
+```
+
+###
+
+An unbiased Monty opens Door 2 in 4,985 games (switch win rate 0.659) and Door 3 in 5,015 games (switch win rate 0.656). Filtering to the 5,015 games where Door 3 opened reproduces the exact conditioning event of our first Bayes table.
+
+### Exercise 9
+
+Now simulate the biased-host games across `prob_open_3 = seq(0, 1, by = 0.25)`. Starting with `set.seed(1)`, create a grid of those five `prob_open_3` values and `game = 1:10000` (`50,000` games total), draw `car` from `1:3`, draw whether Monty chooses Door 3 when free with probability `prob_open_3`, determine `opened` (`"Door 2"` or `"Door 3"`) and `switch_win`, and summarize the **unconditional** simulated switch win rate by `prob_open_3` rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-9
+#| echo: false
+learnr2::question(
+  "Now simulate the biased-host games across prob_open_3 = seq(0, 1, by = 0.25). Starting with set.seed(1), create a grid of those five prob_open_3 values and game = 1:10000 (50,000 games total), draw car from 1:3, draw whether Monty chooses Door 3 when free with probability prob_open_3, determine opened (\"Door 2\" or \"Door 3\") and switch_win, and summarize the unconditional simulated switch win rate by prob_open_3 rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-9-answer
+#| echo: true
+set.seed(1)
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  game = 1:10000
+) |>
+  mutate(
+    car = sample(1:3, size = n(), replace = TRUE),
+    open_3_when_free = rbinom(n(), size = 1, prob = prob_open_3) == 1L,
+    opened = case_when(
+      car == 1L & open_3_when_free ~ "Door 3",
+      car == 1L & !open_3_when_free ~ "Door 2",
+      car == 2L ~ "Door 3",
+      car == 3L ~ "Door 2"
+    ),
+    switch_to = if_else(opened == "Door 2", 3L, 2L),
+    switch_win = car == switch_to
+  ) |>
+  group_by(prob_open_3) |>
+  summarize(
+    games = n(),
+    sim_overall_switch = round(mean(switch_win), 3)
+  )
+```
+
+###
+
+The simulated unconditional win rates — 0.658, 0.669, 0.665, 0.672, and 0.671 — all hover right around 0.667, confirming that host bias changes *when* switching pays off most without changing the 2/3 overall win rate.
+
+### Exercise 10
+
+Group that same `50,000`-game simulation (keeping `set.seed(1)`) by both `prob_open_3` and `opened`, and compare the conditional simulated switch win rate `sim_switch` alongside the exact Bayes formula `exact_switch` (`1 / (1 + prob_open_3)` when Door 3 is opened, and `1 / (2 - prob_open_3)` when Door 2 is opened), both rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-monty-hall-problem-10
+#| echo: false
+learnr2::question(
+  "Group that same 50,000-game simulation (keeping set.seed(1)) by both prob_open_3 and opened, and compare the conditional simulated switch win rate sim_switch alongside the exact Bayes formula exact_switch (1 / (1 + prob_open_3) when Door 3 is opened, and 1 / (2 - prob_open_3) when Door 2 is opened), both rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-10-answer
+#| echo: true
+set.seed(1)
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  game = 1:10000
+) |>
+  mutate(
+    car = sample(1:3, size = n(), replace = TRUE),
+    open_3_when_free = rbinom(n(), size = 1, prob = prob_open_3) == 1L,
+    opened = case_when(
+      car == 1L & open_3_when_free ~ "Door 3",
+      car == 1L & !open_3_when_free ~ "Door 2",
+      car == 2L ~ "Door 3",
+      car == 3L ~ "Door 2"
+    ),
+    switch_to = if_else(opened == "Door 2", 3L, 2L),
+    switch_win = car == switch_to
+  ) |>
+  group_by(prob_open_3, opened) |>
+  summarize(
+    games = n(),
+    sim_switch = mean(switch_win),
+    .groups = "drop"
+  ) |>
+  mutate(
+    exact_switch = if_else(
+      opened == "Door 3",
+      1 / (1 + prob_open_3),
+      1 / (2 - prob_open_3)
+    ),
+    across(c(sim_switch, exact_switch), \(x) round(x, 3))
+  )
+```
+
+###
+
+Every simulated rate tracks the exact Bayes posterior closely: at `prob_open_3 = 0.25`, switching wins 0.796 of the 4,056 games where Door 3 opened (exact 0.800) and 0.582 of the 5,944 games where Door 2 opened (exact 0.571), while at the extreme `prob_open_3 = 0` all 3,292 Door-3 games win (1.000).
+
+### Exercise 11
+
+Replace the table in your chunk (keeping `set.seed(1)`) with a plot of the conditional switch win probability against `prob_open_3`, colored by `opened`, showing the exact Bayes curves as lines and the simulated rates from those five bias settings as points. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-monty-hall-problem-11
+#| echo: false
+learnr2::question(
+  "Replace the table in your chunk (keeping set.seed(1)) with a plot of the conditional switch win probability against prob_open_3, colored by opened, showing the exact Bayes curves as lines and the simulated rates from those five bias settings as points. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-11-answer
+#| echo: true
+#| fig-alt: "Plot of conditional probability of winning by switching against Monty's probability of choosing Door 3 from 0 to 1, colored by whether Door 2 or Door 3 was opened. Two symmetric smooth curves cross at (0.5, 0.667), spanning from 0.50 to 1.00, with simulated points from 10,000 games per setting lying directly on both curves."
+set.seed(1)
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  game = 1:10000
+) |>
+  mutate(
+    car = sample(1:3, size = n(), replace = TRUE),
+    open_3_when_free = rbinom(n(), size = 1, prob = prob_open_3) == 1L,
+    opened = case_when(
+      car == 1L & open_3_when_free ~ "Door 3",
+      car == 1L & !open_3_when_free ~ "Door 2",
+      car == 2L ~ "Door 3",
+      car == 3L ~ "Door 2"
+    ),
+    switch_to = if_else(opened == "Door 2", 3L, 2L),
+    switch_win = car == switch_to
+  ) |>
+  group_by(prob_open_3, opened) |>
+  summarize(sim_switch = mean(switch_win), .groups = "drop") |>
+  ggplot(aes(x = prob_open_3, y = sim_switch, color = opened)) +
+  geom_line(
+    data = expand_grid(
+      prob_open_3 = seq(0, 1, by = 0.01),
+      opened = c("Door 2", "Door 3")
+    ) |>
+      mutate(
+        exact_switch = if_else(
+          opened == "Door 3",
+          1 / (1 + prob_open_3),
+          1 / (2 - prob_open_3)
+        )
+      ),
+    aes(y = exact_switch)
+  ) +
+  geom_point()
+```
+
+###
+
+The two curves mirror each other across the unbiased midpoint `(0.5, 0.667)`, where Door 2 and Door 3 carry identical evidence. Adding a 50% break-even line and percentage scales will show immediately why switching is never worse than sticking.
+
+### Exercise 12
+
+Improve the plot. Format both axes as percentages (`0%` to `100%` on the x-axis, and `0%` to `100%` on the y-axis), add a horizontal dashed reference line at `50%` (where switching and sticking tie), label the legend `"Opened Door"`, and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a caption naming both the exact curves and the simulation. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-monty-hall-problem-12
+#| echo: false
+learnr2::question(
+  "Improve the plot. Format both axes as percentages (0% to 100% on the x-axis, and 0% to 100% on the y-axis), add a horizontal dashed reference line at 50% (where switching and sticking tie), label the legend \"Opened Door\", and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a caption naming both the exact curves and the simulation. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-monty-hall-problem-12-answer
+#| echo: true
+#| fig-alt: "Polished chart of the conditional win probability of switching in Monty Hall across host preference for Door 3 (0% to 100%), shown separately for Door 2 opened and Door 3 opened. Both curves stay at or above the 50% dashed break-even line, crossing at 66.7% when the host is 50% unbiased and reaching 100% when the host opens his avoided door, with 10,000-game simulated points matching the exact curves."
+set.seed(1)
+expand_grid(
+  prob_open_3 = seq(0, 1, by = 0.25),
+  game = 1:10000
+) |>
+  mutate(
+    car = sample(1:3, size = n(), replace = TRUE),
+    open_3_when_free = rbinom(n(), size = 1, prob = prob_open_3) == 1L,
+    opened = case_when(
+      car == 1L & open_3_when_free ~ "Door 3 Opened",
+      car == 1L & !open_3_when_free ~ "Door 2 Opened",
+      car == 2L ~ "Door 3 Opened",
+      car == 3L ~ "Door 2 Opened"
+    ),
+    switch_to = if_else(opened == "Door 2 Opened", 3L, 2L),
+    switch_win = car == switch_to
+  ) |>
+  group_by(prob_open_3, opened) |>
+  summarize(sim_switch = mean(switch_win), .groups = "drop") |>
+  ggplot(aes(x = prob_open_3, y = sim_switch, color = opened)) +
+  geom_hline(yintercept = 0.5, linetype = "dashed", color = "gray50") +
+  geom_line(
+    data = expand_grid(
+      prob_open_3 = seq(0, 1, by = 0.01),
+      opened = c("Door 2 Opened", "Door 3 Opened")
+    ) |>
+      mutate(
+        exact_switch = if_else(
+          opened == "Door 3 Opened",
+          1 / (1 + prob_open_3),
+          1 / (2 - prob_open_3)
+        )
+      ),
+    aes(y = exact_switch),
+    linewidth = 0.9
+  ) +
+  geom_point(size = 2.5) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(limits = c(0, 1), labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Monty Hall Win Probability by Switching Under Host Bias",
+    subtitle = "Switching wins between 50% and 100% of games depending on host bias and never falls below sticking",
+    x = "Host Probability of Opening Door 3 When Free to Choose",
+    y = "Win Probability When Switching",
+    color = "Opened Door",
+    caption = "Curves show exact Bayes posteriors and points show 10,000 simulated games per bias setting (seed = 1)\nSource: Think Bayes (2nd ed.), Chapter 2"
+  )
+```
+
+###
+
+Both curves sit on or above the 50% dashed line at every host preference, crossing at 66.7% when Monty chooses unbiasedly at 50%. Even if you do not know Monty's bias, switching is the dominant strategy because it wins 66.7% of all games unconditionally and at least 50% in every conditional scenario.
+
+## Summary
+
+This tutorial covered [Chapter 2: Bayes's Theorem](https://allendowney.github.io/ThinkBayes2/chap02.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to build Bayes tables in R to update prior probabilities as new evidence arrives, track five polyhedral dice across repeated rolls, and analyze the Monty Hall problem and its host-bias variations by exact calculation and simulation.
+
+There is no mathematical difference between applying Bayes's Theorem directly and filling in a Bayes table, yet the table makes it straightforward to compute the total probability of the data across any number of hypotheses. When Monty Hall opens Door 3, part of the information is obvious — the car is not behind Door 3 — and part is subtle: opening Door 3 is more likely if the car is behind Door 2 than if it is behind Door 1, so the data is evidence in favor of Door 2.
+
+For the mathematical and philosophical history of Bayesian updating, read the [Stanford Encyclopedia of Philosophy entry on Bayes's Theorem](https://plato.stanford.edu/entries/bayes-theorem/). For a book-length continuation of discrete and continuous Bayesian modeling in R with the **tidyverse**, see [*Bayes Rules! An Introduction to Applied Bayesian Modeling*](https://www.bayesrulesbook.com/) by Alicia A. Johnson, Miles Q. Ott, and Mine Dogucu.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/bayes-theorem/blob/main/analysis.qmd
+```
+
+###
+
+Every Bayes table you built in this tutorial stored a discrete probability distribution over hypotheses: a column of outcomes paired with probabilities that sum to 1.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/bayes-theorem/
+```
+
+###
+
+In the next chapter, that same two-column table becomes a probability distribution object in its own right, scaling from three or five hypotheses to hundreds of hypotheses updated across dozens of observations.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "bayes-theorem")
+```

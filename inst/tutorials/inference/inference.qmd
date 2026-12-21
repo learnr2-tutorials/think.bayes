@@ -1,0 +1,1318 @@
+---
+title: "Inference"
+subtitle: "Estimating group means on a two-dimensional grid and updating from summary statistics."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 13
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+knitr::opts_chunk$set(out.width = "90%")
+library(tidyverse)
+library(scales)
+library(broom)
+
+drp <- read_tsv("data/drp_scores.csv", skip = 21, show_col_types = FALSE)
+
+joint_post <- drp |>
+  summarise(scores = list(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        likelihood = map2_dbl(mu, sigma, \(m, s) prod(dnorm(scores[[1]], mean = m, sd = s))),
+        unnorm = prior * likelihood,
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 13: Inference](https://allendowney.github.io/ThinkBayes2/chap13.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate the mean and standard deviation of two groups on a two-dimensional grid, compute the posterior distribution of the difference between group means, and update normal models directly from summary statistics.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `inference`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Inference"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named inference. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Inference\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Whenever people compare Bayesian inference with classical statistical methods, one of the most common examples is comparing two groups to see whether there is a difference in their means. Classical inference uses Student's *t*-test to produce a single *p*-value, whereas the Bayesian approach computes the full posterior distribution of the difference between the groups.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[scales](https://scales.r-lib.org/)**, and **[broom](https://broom.tidymodels.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, scales, and broom, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(scales)
+library(broom)
+```
+
+###
+
+Once we have the posterior distribution of a group difference, we can answer whatever substantive questions matter for a decision. Those include the expected size of the difference, a credible interval likely to contain the true difference, and the probability of superiority.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `inference` repo. Download `drp_scores.csv` into it from this URL:
+
+```default
+https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/inference/data/drp_scores.csv
+```
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the inference repo. Download drp_scores.csv into it from this URL: https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/inference/data/drp_scores.csv In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+drp_scores.csv
+```
+
+###
+
+`drp_scores.csv` comes from a [1987 Purdue University dissertation](https://docs.lib.purdue.edu/dissertations/AAI8807671/) in educational psychology by Maribeth C. Schmitt, later featured in David S. Moore and George P. McCabe's *Introduction to the Practice of Statistics*. It records reading test scores from a classroom experiment with 44 third graders.
+
+## Estimating normal parameters
+
+An educator arranged for a third-grade class of 21 students to participate in directed reading activities for eight weeks, while a control class of 23 third graders followed the same curriculum without those activities. Afterward, all 44 students took the Degree of Reading Power (DRP) test, and we will model each classroom's population of scores as a normal distribution with unknown mean $\mu$ and standard deviation $\sigma$.
+
+### Exercise 1
+
+Downloaded text files often carry documentation lines above the column names. Start a new chunk in `analysis.qmd` that reads and prints the first 25 lines of `data/drp_scores.csv` as raw text strings. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-1
+#| echo: false
+learnr2::question(
+  "Downloaded text files often carry documentation lines above the column names. Start a new chunk in analysis.qmd that reads and prints the first 25 lines of data/drp_scores.csv as raw text strings. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-1-answer
+#| echo: true
+read_lines("data/drp_scores.csv", n_max = 25)
+```
+
+###
+
+The first 21 lines hold provenance notes and variable descriptions, and line 19 (`  not (control)`) has no leading `#` character, so filtering by `#` comments alone fails to parse the file. Skipping the first 21 lines reaches the tab-separated `Treatment` and `Response` columns cleanly.
+
+### Exercise 2
+
+Replace the code in that chunk so that it reads the tab-delimited table in `data/drp_scores.csv` into a tibble named `drp`, skipping the first 21 lines and keeping column-type messages out of the rendered page, and prints `drp`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it reads the tab-delimited table in data/drp_scores.csv into a tibble named drp, skipping the first 21 lines and keeping column-type messages out of the rendered page, and prints drp. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-2-answer
+#| echo: true
+drp <- read_tsv("data/drp_scores.csv", skip = 21, show_col_types = FALSE)
+
+drp
+```
+
+###
+
+`drp` contains 44 rows, one per third-grade pupil, and two columns: `Treatment` (`"Treated"` or `"Control"`) and `Response` (the pupil's DRP test score). Despite the `.csv` filename extension, the columns are separated by tabs rather than commas.
+
+### Exercise 3
+
+Delete the line that prints `drp` so that the data-loading chunk stays silent. Start a new working chunk that summarizes `Response` for each `Treatment` group with its count `n`, minimum, mean, standard deviation, and maximum. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-3
+#| echo: false
+learnr2::question(
+  "Delete the line that prints drp so that the data-loading chunk stays silent. Start a new working chunk that summarizes Response for each Treatment group with its count n, minimum, mean, standard deviation, and maximum. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-3-answer
+#| echo: true
+drp |>
+  summarise(
+    n = n(),
+    min = min(Response),
+    mean = mean(Response),
+    sd = sd(Response),
+    max = max(Response),
+    .by = Treatment
+  )
+```
+
+###
+
+The 21 `Treated` students averaged `51.5` points (`sd = 11.0`) compared with `41.5` points (`sd = 17.1`) for the 23 `Control` students. Notice that the `Control` classroom holds both the lowest score (`10`) and the highest score (`85`) in the entire study.
+
+### Exercise 4
+
+Check how classical null hypothesis significance testing summarizes this comparison. Replace the code in the working chunk so that it runs a two-sample *t*-test comparing `Response` across `Treatment` and tidies the result into a one-row tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-4
+#| echo: false
+learnr2::question(
+  "Check how classical null hypothesis significance testing summarizes this comparison. Replace the code in the working chunk so that it runs a two-sample t-test comparing Response across Treatment and tidies the result into a one-row tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-4-answer
+#| echo: true
+t.test(Response ~ Treatment, data = drp) |>
+  tidy()
+```
+
+###
+
+Welch's two-sample *t*-test reports a mean difference of `-9.95` points (`Control` minus `Treated`) and a two-sided *p*-value of `0.0264`. A *p*-value measures how surprising a difference this large would be if the population means were identical, not the probability that the reading activities actually help.
+
+### Exercise 5
+
+Replace the code in the working chunk with an empirical cumulative distribution function (ECDF) step plot of `Response` colored by `Treatment` to inspect the shape and overlap of the two score distributions. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-normal-parameters-5
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk with an empirical cumulative distribution function (ECDF) step plot of Response colored by Treatment to inspect the shape and overlap of the two score distributions. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-5-answer
+#| echo: true
+#| fig-alt: "Step plot of the empirical cumulative distribution function of DRP Response scores from 10 to 85, colored by Treatment. The Treated curve sits to the right of the Control curve across nearly all percentiles, rising more steeply between 40 and 60."
+drp |>
+  ggplot(aes(x = Response, color = Treatment)) +
+  stat_ecdf()
+```
+
+###
+
+The two distributions overlap, yet the `Treated` curve lies to the right of `Control` across almost every percentile and rises more steeply through the middle scores. Neither sample is perfectly normal, but both follow smooth S-curves closely enough that a normal population model with unknown $(\mu, \sigma)$ is a reasonable choice.
+
+### Exercise 6
+
+Because each classroom's normal model has two unknown parameters, we need a joint prior distribution over pairs of $(\mu, \sigma)$. Replace the code in the working chunk to build a tibble of every combination of `101` equally spaced values of `mu` from `20` to `80` and `101` equally spaced values of `sigma` from `5` to `30`, add a uniform `prior` column summing to `1`, and print the tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-6
+#| echo: false
+learnr2::question(
+  "Because each classroom's normal model has two unknown parameters, we need a joint prior distribution over pairs of (mu, sigma). Replace the code in the working chunk to build a tibble of every combination of 101 equally spaced values of mu from 20 to 80 and 101 equally spaced values of sigma from 5 to 30, add a uniform prior column summing to 1, and print the tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-6-answer
+#| echo: true
+expand_grid(
+  mu = seq(20, 80, length.out = 101),
+  sigma = seq(5, 30, length.out = 101)
+) |>
+  mutate(prior = 1 / n())
+```
+
+###
+
+Crossing `101` candidate values of `mu` (spaced by `0.6` points) with `101` candidate values of `sigma` (spaced by `0.25` points) creates `10,201` parameter pairs, each given prior probability `0.0000980`. Choosing prior bounds by trial and error is safe as long as we verify afterward that the posterior probability drops near zero before reaching the edges.
+
+### Exercise 7
+
+Update that uniform grid using the 23 `Control` scores: for each `(mu, sigma)` pair, the likelihood of the sample is the product of the normal probability densities of all 23 scores, and the posterior is the normalized product of prior and likelihood. Replace the code in the working chunk to perform this update for `"Control"` and display the single `(mu, sigma)` row with the highest posterior probability. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-7
+#| echo: false
+learnr2::question(
+  "Update that uniform grid using the 23 Control scores: for each (mu, sigma) pair, the likelihood of the sample is the product of the normal probability densities of all 23 scores, and the posterior is the normalized product of prior and likelihood. Replace the code in the working chunk to perform this update for \"Control\" and display the single (mu, sigma) row with the highest posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-7-answer
+#| echo: true
+scores_ctrl <- drp |>
+  filter(Treatment == "Control") |>
+  pull(Response)
+
+expand_grid(
+  mu = seq(20, 80, length.out = 101),
+  sigma = seq(5, 30, length.out = 101)
+) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = map2_dbl(mu, sigma, \(m, s) prod(dnorm(scores_ctrl, mean = m, sd = s))),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  ) |>
+  slice_max(posterior, n = 1)
+```
+
+###
+
+The maximum *a posteriori* grid cell for `Control` sits at `mu = 41.6` and `sigma = 16.8` with posterior probability `0.00251`, right beside the sample mean (`41.5`) and sample standard deviation (`17.1`). Notice that `likelihood` is `4.58e-43` even at the best parameter pair because multiplying 23 densities smaller than `1` shrinks exponentially with sample size.
+
+### Exercise 8
+
+Now update both classrooms and store the result as `joint_post` so later chunks can reuse it. Edit that chunk to compute the normalized `101 x 101` joint posterior within each `Treatment` group, save the `20,402`-row tibble as `joint_post`, and print the single highest-posterior row (`Treatment`, `mu`, `sigma`, and `posterior`) for each classroom. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-8
+#| echo: false
+learnr2::question(
+  "Now update both classrooms and store the result as joint_post so later chunks can reuse it. Edit that chunk to compute the normalized 101 x 101 joint posterior within each Treatment group, save the 20,402-row tibble as joint_post, and print the single highest-posterior row (Treatment, mu, sigma, and posterior) for each classroom. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-8-answer
+#| echo: true
+joint_post <- drp |>
+  summarise(scores = list(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        likelihood = map2_dbl(mu, sigma, \(m, s) prod(dnorm(scores[[1]], mean = m, sd = s))),
+        unnorm = prior * likelihood,
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+
+joint_post |>
+  slice_max(posterior, n = 1, by = Treatment) |>
+  select(Treatment, mu, sigma, posterior)
+```
+
+###
+
+While `Control` peaks at `mu = 41.6` and `sigma = 16.8`, `Treated` peaks nearly 10 points higher at `mu = 51.2` and 6 points narrower at `sigma = 10.8`. Because `Treated` concentrates its probability over a smaller region of parameter space, its peak cell holds more than double the probability (`0.00548` vs `0.00251`).
+
+### Exercise 9
+
+Delete the lines that print the top rows so the `joint_post` chunk stays silent. Start a new working chunk that draws a contour plot of `posterior` with `mu` on the x-axis, `sigma` on the y-axis, and contours colored by `Treatment`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-normal-parameters-9
+#| echo: false
+learnr2::question(
+  "Delete the lines that print the top rows so the joint_post chunk stays silent. Start a new working chunk that draws a contour plot of posterior with mu on the x-axis, sigma on the y-axis, and contours colored by Treatment. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-9-answer
+#| echo: true
+#| fig-alt: "Contour plot of the joint posterior distributions over mu (horizontal axis, roughly 30 to 60) and sigma (vertical axis, roughly 8 to 26), colored by Treatment. Treated forms tight rings centered near mu = 51 and sigma = 11, while Control forms wider rings shifted left and higher near mu = 42 and sigma = 17."
+joint_post |>
+  ggplot(aes(x = mu, y = sigma, z = posterior, color = Treatment)) +
+  geom_contour()
+```
+
+###
+
+Along the horizontal axis, the `Treated` contours sit to the right of `Control`, indicating a higher mean DRP score. Along the vertical axis, the `Treated` contours sit lower, suggesting that directed reading activities both raised average reading performance and tightened the spread of scores.
+
+### Exercise 10
+
+Extract the marginal posterior distribution of `mu` for each `Treatment` by summing `posterior` across all values of `sigma`. Replace the code in the working chunk to summarize each classroom's marginal posterior of `mu`: its posterior mean, posterior standard deviation, 90% credible interval (5th and 95th percentiles from the cumulative probability), and total probability sitting on the grid endpoints (`mu == 20` or `mu == 80`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-10
+#| echo: false
+learnr2::question(
+  "Extract the marginal posterior distribution of mu for each Treatment by summing posterior across all values of sigma. Replace the code in the working chunk to summarize each classroom's marginal posterior of mu: its posterior mean, posterior standard deviation, 90% credible interval (5th and 95th percentiles from the cumulative probability), and total probability sitting on the grid endpoints (mu == 20 or mu == 80). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-10-answer
+#| echo: true
+joint_post |>
+  summarise(posterior = sum(posterior), .by = c(Treatment, mu)) |>
+  arrange(Treatment, mu) |>
+  mutate(cdf = cumsum(posterior), .by = Treatment) |>
+  summarise(
+    post_mean = sum(mu * posterior),
+    post_sd = sqrt(sum((mu - sum(mu * posterior))^2 * posterior)),
+    ci_90_low = mu[which(cdf >= 0.05)[1]],
+    ci_90_high = mu[which(cdf >= 0.95)[1]],
+    boundary_prob = sum(posterior[mu %in% c(20, 80)]),
+    .by = Treatment
+  )
+```
+
+###
+
+The marginal posterior mean of `mu` is `51.5` (`sd = 2.61`, 90% credible interval `47.0` to `56.0`) for `Treated` and `41.5` (`sd = 3.84`, 90% credible interval `35.0` to `47.6`) for `Control`. Boundary probabilities of `3.35e-11` and `9.48e-07` confirm that our `20` to `80` prior grid is wide enough to capture essentially all posterior mass.
+
+### Exercise 11
+
+Replace that summary table in the working chunk with a line plot of the marginal posterior probability of `mu` for each `Treatment` classroom (`mu` on the x-axis, marginal `posterior` on the y-axis, colored by `Treatment`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-normal-parameters-11
+#| echo: false
+learnr2::question(
+  "Replace that summary table in the working chunk with a line plot of the marginal posterior probability of mu for each Treatment classroom (mu on the x-axis, marginal posterior on the y-axis, colored by Treatment). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-11-answer
+#| echo: true
+#| fig-alt: "Line plot of marginal posterior probability against mu from 20 to 80 for Control and Treated. Control peaks near 0.065 around mu = 41.5, while Treated forms a taller, narrower bell peaking near 0.095 around mu = 51.5, with modest overlap between 45 and 50."
+joint_post |>
+  summarise(posterior = sum(posterior), .by = c(Treatment, mu)) |>
+  ggplot(aes(x = mu, y = posterior, color = Treatment)) +
+  geom_line()
+```
+
+###
+
+Both marginal distributions taper to zero well inside `[20, 80]`, peaking at `6.5%` per grid step for `Control` and `9.5%` for `Treated`. Only the upper tail of `Control` and the lower tail of `Treated` overlap between roughly `45` and `50` DRP points.
+
+### Exercise 12
+
+Improve the marginal posterior plot. Format the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the `51.5` vs `41.5` posterior means, and a caption naming the sample sizes and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-normal-parameters-12
+#| echo: false
+learnr2::question(
+  "Improve the marginal posterior plot. Format the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the 51.5 vs 41.5 posterior means, and a caption naming the sample sizes and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-normal-parameters-12-answer
+#| echo: true
+#| fig-alt: "Line chart of the marginal posterior distributions of population mean DRP reading score for Control and Treated classrooms, formatted as percentages. Treated third graders average 51.5 points, peaking near 9.5%, about 10 points above the Control mean of 41.5, peaking near 6.5%."
+joint_post |>
+  summarise(posterior = sum(posterior), .by = c(Treatment, mu)) |>
+  ggplot(aes(x = mu, y = posterior, color = Treatment)) +
+  geom_line(linewidth = 0.9) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Marginal Posterior Distributions of Mean Reading Score",
+    subtitle = "Treated third graders average 51.5 on the DRP test, 10 points above the control mean of 41.5",
+    x = "Population Mean DRP Score",
+    y = "Posterior Probability",
+    color = "Classroom",
+    caption = "44 third-grade students (21 Treated, 23 Control) on a 101-point grid\nSource: Schmitt (1987), via Moore and McCabe (1989)"
+  )
+```
+
+###
+
+Summing out $\sigma$ turns each `10,201`-cell surface into a clean probability distribution over candidate classroom means while propagating our uncertainty about the unknown standard deviations. Unlike classical confidence intervals, each curve assigns direct posterior probabilities to candidate values of $\mu$.
+
+### Exercise 13
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Estimate normal parameters for DRP reading scores
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: estimating-normal-parameters-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Estimate normal parameters for DRP reading scores In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8b4c2d1 (HEAD -> main, origin/main) Estimate normal parameters for DRP reading scores
+a7c03f4 Initial commit
+```
+
+###
+
+Plotting two marginal posteriors side by side shows that `Treated` is higher, yet visual overlap alone cannot tell us the exact probability of superiority or a credible interval for the gain. Computing the distribution of the difference $\delta = \mu_{\text{treat}} - \mu_{\text{ctrl}}$ answers both questions directly.
+
+## Differences and summary statistics
+
+To quantify how much the directed reading activities improve performance, we first derive the posterior distribution of $\delta = \mu_{\text{treat}} - \mu_{\text{ctrl}}$ and use posterior simulation to measure Cohen's standardized effect size. We then replace full-sample product likelihoods with normal, chi-square, and Student's *t* summary-statistic updates that scale cleanly to hundred-thousand-row surveys without floating-point underflow.
+
+### Exercise 1
+
+Start a new working chunk for this section. Extract the marginal posteriors of `mu` for `"Treated"` and `"Control"` from `joint_post`, form all `101 x 101` independent pairs `(mu_treat, mu_ctrl)`, group by the unrounded difference `diff = mu_treat - mu_ctrl` summing `p_treat * p_ctrl`, and report the number of distinct `diff` rows alongside `max(posterior)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-1
+#| echo: false
+learnr2::question(
+  "Start a new working chunk for this section. Extract the marginal posteriors of mu for \"Treated\" and \"Control\" from joint_post, form all 101 x 101 independent pairs (mu_treat, mu_ctrl), group by the unrounded difference diff = mu_treat - mu_ctrl summing p_treat * p_ctrl, and report the number of distinct diff rows alongside max(posterior). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-1-answer
+#| echo: true
+marg_mu <- joint_post |>
+  summarise(posterior = sum(posterior), .by = c(Treatment, mu))
+
+expand_grid(
+  marg_mu |> filter(Treatment == "Treated") |> select(mu_treat = mu, p_treat = posterior),
+  marg_mu |> filter(Treatment == "Control") |> select(mu_ctrl = mu, p_ctrl = posterior)
+) |>
+  mutate(diff = mu_treat - mu_ctrl, prob = p_treat * p_ctrl) |>
+  summarise(posterior = sum(prob), .by = diff) |>
+  summarise(n_rows = n(), max_posterior = max(posterior))
+```
+
+###
+
+Subtracting two grids spaced by `0.6` from `20` to `80` has only `201` mathematical differences (`-60.0` to `60.0`), yet floating-point arithmetic splits identical multiples of `0.6` into `879` distinct numbers like `9.599999999999994` and `9.600000000000001`. Rounding `diff` (or smoothing via a cumulative distribution or weighted kernel density when two grids have unequal spacing) eliminates jagged artifacts when aggregating discrete differences.
+
+### Exercise 2
+
+Replace the code in the working chunk so that it rounds `diff` to one decimal place before summing `prob`, then summarizes $\delta = \mu_{\text{treat}} - \mu_{\text{ctrl}}$: the count of distinct differences `n_diffs`, the posterior mean and standard deviation, the probability of superiority $P(\delta > 0)$, the probability of exceeding 5 points $P(\delta > 5)$, and the 90% credible interval (5th and 95th percentiles). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-2
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk so that it rounds diff to one decimal place before summing prob, then summarizes delta = mu_treat - mu_ctrl: the count of distinct differences n_diffs, the posterior mean and standard deviation, the probability of superiority P(delta > 0), the probability of exceeding 5 points P(delta > 5), and the 90% credible interval (5th and 95th percentiles). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-2-answer
+#| echo: true
+marg_mu <- joint_post |>
+  summarise(posterior = sum(posterior), .by = c(Treatment, mu))
+
+expand_grid(
+  marg_mu |> filter(Treatment == "Treated") |> select(mu_treat = mu, p_treat = posterior),
+  marg_mu |> filter(Treatment == "Control") |> select(mu_ctrl = mu, p_ctrl = posterior)
+) |>
+  mutate(diff = round(mu_treat - mu_ctrl, 1), prob = p_treat * p_ctrl) |>
+  summarise(posterior = sum(prob), .by = diff) |>
+  arrange(diff) |>
+  mutate(cdf = cumsum(posterior)) |>
+  summarise(
+    n_diffs = n(),
+    mean_diff = sum(diff * posterior),
+    sd_diff = sqrt(sum((diff - sum(diff * posterior))^2 * posterior)),
+    prob_positive = sum(posterior[diff > 0]),
+    prob_gt_5 = sum(posterior[diff > 5]),
+    ci_90_low = diff[which(cdf >= 0.05)[1]],
+    ci_90_high = diff[which(cdf >= 0.95)[1]]
+  )
+```
+
+###
+
+Rounding collapses the `10,201` pairs into `201` clean steps with a posterior mean gain of `9.95` DRP points (`sd = 4.64`) and a 90% credible interval from `2.4` to `17.4` points. There is a `98.0%` probability that the reading activities raise mean scores (`prob_positive = 0.980`) and an `85.6%` probability that the gain exceeds `5` points.
+
+### Exercise 3
+
+Enumerating every pair of `(mu, sigma)` cells across both joint posteriors would require more than `104` million combinations, so to study quantities involving both $\mu$ and $\sigma$—such as $\sigma_{\text{ctrl}} - \sigma_{\text{treat}}$ and Cohen's standardized effect size $d = (\mu_{\text{treat}} - \mu_{\text{ctrl}}) / ((\sigma_{\text{treat}} + \sigma_{\text{ctrl}}) / 2)$—we draw weighted random samples instead. Replace the code in the working chunk: start with `set.seed(1)`, draw `10,000` rows with replacement weighted by `posterior` from each classroom's `joint_post`, and summarize $P(\sigma_{\text{ctrl}} > \sigma_{\text{treat}})$, the mean difference in $\sigma$, and the posterior mean and 90% credible interval of Cohen's $d$. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-3
+#| echo: false
+learnr2::question(
+  "Enumerating every pair of (mu, sigma) cells across both joint posteriors would require more than 104 million combinations, so to study quantities involving both mu and sigma—such as sigma_ctrl - sigma_treat and Cohen's standardized effect size d = (mu_treat - mu_ctrl) / ((sigma_treat + sigma_ctrl) / 2)—we draw weighted random samples instead. Replace the code in the working chunk: start with set.seed(1), draw 10,000 rows with replacement weighted by posterior from each classroom's joint_post, and summarize P(sigma_ctrl > sigma_treat), the mean difference in sigma, and the posterior mean and 90% credible interval of Cohen's d. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-3-answer
+#| echo: true
+set.seed(1)
+
+draws_treat <- joint_post |>
+  filter(Treatment == "Treated") |>
+  slice_sample(n = 10000, weight_by = posterior, replace = TRUE)
+
+draws_ctrl <- joint_post |>
+  filter(Treatment == "Control") |>
+  slice_sample(n = 10000, weight_by = posterior, replace = TRUE)
+
+tibble(
+  diff_sigma = draws_ctrl$sigma - draws_treat$sigma,
+  cohen_d = (draws_treat$mu - draws_ctrl$mu) / ((draws_treat$sigma + draws_ctrl$sigma) / 2)
+) |>
+  summarise(
+    prob_ctrl_more_spread = mean(diff_sigma > 0),
+    mean_diff_sigma = mean(diff_sigma),
+    mean_d = mean(cohen_d),
+    d_ci_90_low = quantile(cohen_d, 0.05),
+    d_ci_90_high = quantile(cohen_d, 0.95)
+  )
+```
+
+###
+
+There is a `96.6%` probability that the control classroom has a larger population standard deviation (`mean_diff_sigma = 6.39` points), which aligns with the hypothesis that directed reading activities help lower-scoring readers most. Cohen's effect size averages `0.673` standard deviations with a 90% credible interval from `0.150` to `1.21`, indicating a substantial classroom gain.
+
+### Exercise 4
+
+Multiplying individual normal densities across every score works for 44 students, yet it breaks down on larger datasets because the probability of any exact sequence shrinks exponentially with sample size $n$. Replace the code in the working chunk: start with `set.seed(1)`, simulate normal samples of sizes `n = 20`, `200`, and `2000` with `mean = 42` and `sd = 17`, and compute both the product of the normal densities (`raw_likelihood`) and the sum of the log-densities (`log_likelihood`) at `mu = 42` and `sigma = 17`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-4
+#| echo: false
+learnr2::question(
+  "Multiplying individual normal densities across every score works for 44 students, yet it breaks down on larger datasets because the probability of any exact sequence shrinks exponentially with sample size n. Replace the code in the working chunk: start with set.seed(1), simulate normal samples of sizes n = 20, 200, and 2000 with mean = 42 and sd = 17, and compute both the product of the normal densities (raw_likelihood) and the sum of the log-densities (log_likelihood) at mu = 42 and sigma = 17. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-4-answer
+#| echo: true
+set.seed(1)
+
+tibble(n = c(20, 200, 2000)) |>
+  mutate(
+    x = map(n, \(n_obs) rnorm(n_obs, mean = 42, sd = 17)),
+    raw_likelihood = map_dbl(x, \(vals) prod(dnorm(vals, mean = 42, sd = 17))),
+    log_likelihood = map_dbl(x, \(vals) sum(dnorm(vals, mean = 42, sd = 17, log = TRUE)))
+  ) |>
+  select(-x)
+```
+
+###
+
+Even at the true parameters (`mu = 42`, `sigma = 17`), `raw_likelihood` drops from `6.46e-37` at `n = 20` to exact `0` at `n = 200` because double-precision floating-point numbers underflow below `2.2e-308`. When datasets contain hundreds of thousands of rows—or when a published study reports only `(n, m, s)`—we can avoid looping over raw observations altogether by computing the likelihood of the summary statistics.
+
+### Exercise 5
+
+Three classical results give the joint likelihood of a sample mean $m$ and sample standard deviation $s$ from a normal population $(\mu, \sigma)$ of size $n$: $m$ follows $\text{Normal}(\mu, \sigma / \sqrt{n})$, the scaled variance statistic $t = (n - 1) s^2 / \sigma^2$ follows a $\chi^2_{n-1}$ distribution, and by [Basu's theorem](https://en.wikipedia.org/wiki/Basu%27s_theorem) $m$ and $s$ are independent. Replace the code in the working chunk to compute `like_mean`, `t_stat`, `like_sd`, and `joint_like = like_mean * like_sd` for the single hypothesis `mu = 42`, `sigma = 17` given `n = 20`, `m = 41`, and `s = 18`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-5
+#| echo: false
+learnr2::question(
+  "Three classical results give the joint likelihood of a sample mean m and sample standard deviation s from a normal population (mu, sigma) of size n: m follows Normal(mu, sigma / sqrt(n)), the scaled variance statistic t = (n - 1) * s^2 / sigma^2 follows a chi-square distribution with n - 1 degrees of freedom, and by Basu's theorem m and s are independent. Replace the code in the working chunk to compute like_mean, t_stat, like_sd, and joint_like = like_mean * like_sd for the single hypothesis mu = 42, sigma = 17 given n = 20, m = 41, and s = 18. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-5-answer
+#| echo: true
+tibble(mu = 42, sigma = 17, n = 20, m = 41, s = 18) |>
+  mutate(
+    like_mean = dnorm(m, mean = mu, sd = sigma / sqrt(n)),
+    t_stat = (n - 1) * s^2 / sigma^2,
+    like_sd = dchisq(t_stat, df = n - 1),
+    joint_like = like_mean * like_sd
+  )
+```
+
+###
+
+At `mu = 42` and `sigma = 17`, `m = 41` has normal density `0.101` (with standard error `17 / sqrt(20) = 3.80`) and `t_stat = 21.3` has $\chi^2_{19}$ density `0.0536`, producing a well-scaled joint likelihood of `0.00544`. Because R computes sample variance with denominator `n - 1`, multiplying `s^2` by `n - 1` recovers the exact sum of squared deviations divided by $\sigma^2$.
+
+### Exercise 6
+
+Test those three sampling-distribution claims by simulation before relying on them for inference. Replace the code in the working chunk: start with `set.seed(1)`, draw `1,000` normal samples of size `n = 20` with `mean = 42` and `sd = 17`, compute each sample's mean `m`, standard deviation `s`, and `t_stat = 19 * s^2 / 17^2`, and compare `mean(m)`, `sd(m)`, `mean(t_stat)`, `sd(t_stat)`, and `cor(m, s)` against their theoretical values (`17 / sqrt(20)` and `sqrt(2 * 19)`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-6
+#| echo: false
+learnr2::question(
+  "Test those three sampling-distribution claims by simulation before relying on them for inference. Replace the code in the working chunk: start with set.seed(1), draw 1,000 normal samples of size n = 20 with mean = 42 and sd = 17, compute each sample's mean m, standard deviation s, and t_stat = 19 * s^2 / 17^2, and compare mean(m), sd(m), mean(t_stat), sd(t_stat), and cor(m, s) against their theoretical values (17 / sqrt(20) and sqrt(2 * 19)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-6-answer
+#| echo: true
+set.seed(1)
+
+tibble(rep = 1:1000) |>
+  mutate(
+    x = map(rep, \(i) rnorm(20, mean = 42, sd = 17)),
+    m = map_dbl(x, mean),
+    s = map_dbl(x, sd),
+    t_stat = 19 * s^2 / 17^2
+  ) |>
+  summarise(
+    mean_m = mean(m),
+    sd_m = sd(m),
+    theory_sd_m = 17 / sqrt(20),
+    mean_t = mean(t_stat),
+    sd_t = sd(t_stat),
+    theory_sd_t = sqrt(2 * 19),
+    cor_m_s = cor(m, s)
+  )
+```
+
+###
+
+Across `1,000` simulated samples, `m` averages `41.9` with standard deviation `3.66` (theoretical `3.80`), and `t_stat` averages `19.1` with standard deviation `6.21` (matching $\chi^2_{19}$'s mean `19` and standard deviation `6.16`). The correlation between `m` and `s` is `-0.0138`, confirming that sample means and sample standard deviations from a normal distribution vary independently.
+
+### Exercise 7
+
+Now update the `101 x 101` uniform grid for both DRP classrooms using only their summary statistics `(n, m, s)` and compare the resulting marginal posteriors of `mu` against `joint_post`. Replace the code in the working chunk to compute `mean_mu`, `sd_mu`, and `peak_prob` by `Treatment` and `method` (`"Full Data"` vs `"Summary Statistics"`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-7
+#| echo: false
+learnr2::question(
+  "Now update the 101 x 101 uniform grid for both DRP classrooms using only their summary statistics (n, m, s) and compare the resulting marginal posteriors of mu against joint_post. Replace the code in the working chunk to compute mean_mu, sd_mu, and peak_prob by Treatment and method (\"Full Data\" vs \"Summary Statistics\"). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-7-answer
+#| echo: true
+post_summary <- drp |>
+  summarise(n = n(), m = mean(Response), s = sd(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        like_mean = dnorm(m, mean = mu, sd = sigma / sqrt(n)),
+        like_sd = dchisq((n - 1) * s^2 / sigma^2, df = n - 1),
+        unnorm = prior * like_mean * like_sd,
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+
+bind_rows(
+  joint_post |> mutate(method = "Full Data"),
+  post_summary |> mutate(method = "Summary Statistics")
+) |>
+  summarise(posterior = sum(posterior), .by = c(method, Treatment, mu)) |>
+  summarise(
+    mean_mu = sum(mu * posterior),
+    sd_mu = sqrt(sum((mu - sum(mu * posterior))^2 * posterior)),
+    peak_prob = max(posterior),
+    .by = c(Treatment, method)
+  )
+```
+
+###
+
+Both updates find the same posterior means (`51.5` for `Treated` and `41.5` for `Control`), while the summary-statistic posteriors are slightly shorter and wider (`sd_mu = 2.77` vs `2.61` for `Treated`, and `4.04` vs `3.84` for `Control`). Replacing raw non-normal observations with `(n, m, s)` discards distributional shape details, and evaluating the density of $t = (n - 1) s^2 / \sigma^2$ without its $1 / \sigma^2$ change-of-variables factor weights larger $\sigma$ values slightly higher.
+
+### Exercise 8
+
+When $\sigma$ is purely a nuisance parameter and we care only about $\mu$, integrating $\sigma$ out analytically under the standard reference prior $p(\mu, \sigma) \propto 1 / \sigma$ collapses the entire 2D grid into a 1D Student's *t* likelihood on `(m - mu) / (s / sqrt(n))` with `n - 1` degrees of freedom. Replace the code in the working chunk to evaluate that 1D *t* density on the `101`-point `mu` grid for each `Treatment`, normalize to a posterior, and report `mean_mu` and `sd_mu`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-8
+#| echo: false
+learnr2::question(
+  "When sigma is purely a nuisance parameter and we care only about mu, integrating sigma out analytically under the standard reference prior p(mu, sigma) proportional to 1 / sigma collapses the entire 2D grid into a 1D Student's t likelihood on (m - mu) / (s / sqrt(n)) with n - 1 degrees of freedom. Replace the code in the working chunk to evaluate that 1D t density on the 101-point mu grid for each Treatment, normalize to a posterior, and report mean_mu and sd_mu. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-8-answer
+#| echo: true
+drp |>
+  summarise(n = n(), m = mean(Response), s = sd(Response), .by = Treatment) |>
+  reframe(
+    mu = seq(20, 80, length.out = 101),
+    unnorm = dt((m - mu) / (s / sqrt(n)), df = n - 1),
+    posterior = unnorm / sum(unnorm),
+    .by = Treatment
+  ) |>
+  summarise(
+    mean_mu = sum(mu * posterior),
+    sd_mu = sqrt(sum((mu - sum(mu * posterior))^2 * posterior)),
+    .by = Treatment
+  )
+```
+
+###
+
+The 1D Student's *t* update needs only `202` density evaluations instead of `20,402` and produces `mean_mu = 51.5` (`sd_mu = 2.53`) for `Treated` and `mean_mu = 41.5` (`sd_mu = 3.75`) for `Control`. That analytical elimination of $\sigma$ is the exact Bayesian bridge to Student's *t*-distribution.
+
+### Exercise 9
+
+Put summary-statistic log-likelihoods to work on a dataset far too large for raw product likelihoods: 2018 CDC Behavioral Risk Factor Surveillance System (BRFSS) height summaries for `154,407` men (`m = 178` cm, `s = 8.27` cm) and `254,722` women (`m = 163` cm, `s = 7.75` cm) to test whether men have a higher coefficient of variation $\text{CV} = \sigma / \mu$. Replace the code in the working chunk: start with `set.seed(1)`, update a `101 x 101` grid spanning `m - 0.1` to `m + 0.1` and `s - 0.1` to `s + 0.1` for each sex using log-densities, draw `10,000` posterior samples per sex, and summarize each sex's mean CV, $P(\text{CV}_{\text{men}} > \text{CV}_{\text{women}})$, and the 90% credible interval for how many percent higher women's CV is than men's (`100 * (cv_women / cv_men - 1)`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-9
+#| echo: false
+learnr2::question(
+  "Put summary-statistic log-likelihoods to work on a dataset far too large for raw product likelihoods: 2018 CDC Behavioral Risk Factor Surveillance System (BRFSS) height summaries for 154,407 men (m = 178 cm, s = 8.27 cm) and 254,722 women (m = 163 cm, s = 7.75 cm) to test whether men have a higher coefficient of variation CV = sigma / mu. Replace the code in the working chunk: start with set.seed(1), update a 101 x 101 grid spanning m - 0.1 to m + 0.1 and s - 0.1 to s + 0.1 for each sex using log-densities, draw 10,000 posterior samples per sex, and summarize each sex's mean CV, P(CV_men > CV_women), and the 90% credible interval for how many percent higher women's CV is than men's (100 * (cv_women / cv_men - 1)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-9-answer
+#| echo: true
+set.seed(1)
+
+brfss_draws <- tibble(
+  sex = c("Men", "Women"),
+  n = c(154407, 254722),
+  m = c(178, 163),
+  s = c(8.27, 7.75)
+) |>
+  reframe(
+    expand_grid(
+      mu = seq(m - 0.1, m + 0.1, length.out = 101),
+      sigma = seq(s - 0.1, s + 0.1, length.out = 101)
+    ) |>
+      mutate(
+        log_lik = dnorm(m, mu, sigma / sqrt(n), log = TRUE) +
+          dchisq((n - 1) * s^2 / sigma^2, df = n - 1, log = TRUE),
+        unnorm = exp(log_lik - max(log_lik)),
+        posterior = unnorm / sum(unnorm)
+      ) |>
+      slice_sample(n = 10000, weight_by = posterior, replace = TRUE),
+    .by = sex
+  )
+
+tibble(
+  cv_men = brfss_draws$sigma[brfss_draws$sex == "Men"] / brfss_draws$mu[brfss_draws$sex == "Men"],
+  cv_women = brfss_draws$sigma[brfss_draws$sex == "Women"] / brfss_draws$mu[brfss_draws$sex == "Women"],
+  pct_women_higher = 100 * (cv_women / cv_men - 1)
+) |>
+  summarise(
+    mean_cv_men = mean(cv_men),
+    mean_cv_women = mean(cv_women),
+    prob_men_higher = mean(cv_men > cv_women),
+    ci_90_low = quantile(pct_women_higher, 0.05),
+    ci_90_high = quantile(pct_women_higher, 0.95)
+  )
+```
+
+###
+
+Although men's heights have a larger absolute standard deviation (`8.27` vs `7.75` cm), relative to mean height women have a larger coefficient of variation (`0.0475` vs `0.0465`), `1.89%` to `2.64%` higher (90% credible interval, ratio `1.023`) with `0` posterior draws favoring men. Summary-statistic log-likelihoods update `409,129` survey records in milliseconds with zero underflow.
+
+### Exercise 10
+
+Return to the DRP reading study to compare the posterior distribution of the treatment effect $\delta = \mu_{\text{treat}} - \mu_{\text{ctrl}}$ from `"Full Data"` (`joint_post`) against `"Summary Statistics"`. Replace the code in the working chunk to compute the rounded discrete difference distribution (`diff = round(mu_treat - mu_ctrl, 1)`) for both methods and summarize `mean_diff`, `prob_positive`, and the 90% credible interval by `method`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: differences-and-summary-statistics-10
+#| echo: false
+learnr2::question(
+  "Return to the DRP reading study to compare the posterior distribution of the treatment effect delta = mu_treat - mu_ctrl from \"Full Data\" (joint_post) against \"Summary Statistics\". Replace the code in the working chunk to compute the rounded discrete difference distribution (diff = round(mu_treat - mu_ctrl, 1)) for both methods and summarize mean_diff, prob_positive, and the 90% credible interval by method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-10-answer
+#| echo: true
+post_summary <- drp |>
+  summarise(n = n(), m = mean(Response), s = sd(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        unnorm = prior * dnorm(m, mu, sigma / sqrt(n)) *
+          dchisq((n - 1) * s^2 / sigma^2, df = n - 1),
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+
+marg_both <- bind_rows(
+  joint_post |> mutate(method = "Full Data"),
+  post_summary |> mutate(method = "Summary Statistics")
+) |>
+  summarise(posterior = sum(posterior), .by = c(method, Treatment, mu))
+
+marg_both |>
+  filter(Treatment == "Treated") |>
+  select(method, mu_treat = mu, p_treat = posterior) |>
+  inner_join(
+    marg_both |>
+      filter(Treatment == "Control") |>
+      select(method, mu_ctrl = mu, p_ctrl = posterior),
+    by = "method",
+    relationship = "many-to-many"
+  ) |>
+  mutate(diff = round(mu_treat - mu_ctrl, 1), prob = p_treat * p_ctrl) |>
+  summarise(posterior = sum(prob), .by = c(method, diff)) |>
+  arrange(method, diff) |>
+  mutate(cdf = cumsum(posterior), .by = method) |>
+  summarise(
+    mean_diff = sum(diff * posterior),
+    prob_positive = sum(posterior[diff > 0]),
+    ci_90_low = diff[which(cdf >= 0.05)[1]],
+    ci_90_high = diff[which(cdf >= 0.95)[1]],
+    .by = method
+  )
+```
+
+###
+
+Both updates give the exact same expected gain of `9.95` DRP points, with `prob_positive = 0.980` (`2.4` to `17.4`) from the full data and `prob_positive = 0.975` (`1.8` to `18.0`) from the three summary numbers `(n, m, s)` per classroom.
+
+### Exercise 11
+
+Replace the summary at the end of that pipeline with a line plot of `posterior` against `diff` for differences between `-15` and `35`, colored by `method`, with a dashed vertical reference line at `0`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: differences-and-summary-statistics-11
+#| echo: false
+learnr2::question(
+  "Replace the summary at the end of that pipeline with a line plot of posterior against diff for differences between -15 and 35, colored by method, with a dashed vertical reference line at 0. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-11-answer
+#| echo: true
+#| fig-alt: "Line plot of posterior probability against diff from -15 to 35 for Full Data and Summary Statistics, with a vertical dashed line at 0. Both bell-shaped curves center near 10 with nearly all of their area above 0, while the Summary Statistics curve peaks slightly lower near 0.050 versus 0.053."
+post_summary <- drp |>
+  summarise(n = n(), m = mean(Response), s = sd(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        unnorm = prior * dnorm(m, mu, sigma / sqrt(n)) *
+          dchisq((n - 1) * s^2 / sigma^2, df = n - 1),
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+
+marg_both <- bind_rows(
+  joint_post |> mutate(method = "Full Data"),
+  post_summary |> mutate(method = "Summary Statistics")
+) |>
+  summarise(posterior = sum(posterior), .by = c(method, Treatment, mu))
+
+marg_both |>
+  filter(Treatment == "Treated") |>
+  select(method, mu_treat = mu, p_treat = posterior) |>
+  inner_join(
+    marg_both |>
+      filter(Treatment == "Control") |>
+      select(method, mu_ctrl = mu, p_ctrl = posterior),
+    by = "method",
+    relationship = "many-to-many"
+  ) |>
+  mutate(diff = round(mu_treat - mu_ctrl, 1), prob = p_treat * p_ctrl) |>
+  summarise(posterior = sum(prob), .by = c(method, diff)) |>
+  filter(between(diff, -15, 35)) |>
+  ggplot(aes(x = diff, y = posterior, color = method)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_line()
+```
+
+###
+
+Both posterior curves center near `+10` DRP points with roughly `98%` of their probability mass to the right of the zero-effect reference line. The summary-statistics curve peaks at `5.0%` per step compared with `5.3%` for the full-data update, reflecting the modest extra uncertainty from compressing 44 scores into six summary numbers.
+
+### Exercise 12
+
+Improve the treatment-difference plot. Format the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the `10.0`-point expected gain, `2.4` to `17.4` 90% credible interval, and `98%` probability of a positive effect, plus a caption citing the study and sample sizes. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: differences-and-summary-statistics-12
+#| echo: false
+learnr2::question(
+  "Improve the treatment-difference plot. Format the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the 10.0-point expected gain, 2.4 to 17.4 90% credible interval, and 98% probability of a positive effect, plus a caption citing the study and sample sizes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: differences-and-summary-statistics-12-answer
+#| echo: true
+#| fig-alt: "Line chart of the posterior distribution of the DRP reading score difference (Treated minus Control) under Full Data and Summary Statistics updates, with a dashed vertical line at 0. Directed reading activities yield an expected gain of 10.0 points (90% credible interval 2.4 to 17.4), with 98% posterior mass above zero."
+post_summary <- drp |>
+  summarise(n = n(), m = mean(Response), s = sd(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        prior = 1 / n(),
+        unnorm = prior * dnorm(m, mu, sigma / sqrt(n)) *
+          dchisq((n - 1) * s^2 / sigma^2, df = n - 1),
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  )
+
+marg_both <- bind_rows(
+  joint_post |> mutate(method = "Full Data"),
+  post_summary |> mutate(method = "Summary Statistics")
+) |>
+  summarise(posterior = sum(posterior), .by = c(method, Treatment, mu))
+
+marg_both |>
+  filter(Treatment == "Treated") |>
+  select(method, mu_treat = mu, p_treat = posterior) |>
+  inner_join(
+    marg_both |>
+      filter(Treatment == "Control") |>
+      select(method, mu_ctrl = mu, p_ctrl = posterior),
+    by = "method",
+    relationship = "many-to-many"
+  ) |>
+  mutate(diff = round(mu_treat - mu_ctrl, 1), prob = p_treat * p_ctrl) |>
+  summarise(posterior = sum(prob), .by = c(method, diff)) |>
+  filter(between(diff, -15, 35)) |>
+  ggplot(aes(x = diff, y = posterior, color = method)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray40") +
+  geom_line(linewidth = 0.9) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Distribution of the DRP Reading Score Treatment Effect",
+    subtitle = "Directed reading activities yield an expected 10.0-point gain (90% CI: 2.4 to 17.4, 98% > 0)",
+    x = "Difference in Population Mean DRP Score (Treated Minus Control)",
+    y = "Posterior Probability",
+    color = "Likelihood Method",
+    caption = "44 third-grade students (21 Treated, 23 Control) evaluated on 0.6-point differences\nSource: Schmitt (1987), via Moore and McCabe (1989)"
+  )
+```
+
+###
+
+Instead of reducing a classroom experiment to whether $p < 0.05$, the posterior distribution of $\delta = \mu_{\text{treat}} - \mu_{\text{ctrl}}$ displays the full range of plausible gains on the original DRP test scale. An educator can see at a glance both the `98%` probability that the activities help and that the improvement is plausibly between `2.4` and `17.4` points.
+
+## Summary
+
+This tutorial covered [Chapter 13: Inference](https://allendowney.github.io/ThinkBayes2/chap13.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate the mean and standard deviation of two groups on a two-dimensional grid, compute the posterior distribution of the difference between group means, and update normal models directly from summary statistics.
+
+In this tutorial we used a joint distribution to represent prior probabilities for the parameters of a normal distribution, $\mu$ and $\sigma$, and updated that distribution two ways: first using the entire dataset and the normal probability density function, and then using summary statistics with the normal, chi-square, and Student's *t* density functions. Updating from summary statistics is computationally much more efficient and avoids floating-point underflow on large samples, though compressing non-normal data into summary statistics loses a small amount of information. Normal distributions appear in many domains, so the methods in this tutorial are broadly applicable.
+
+For a broader Bayesian framework comparing two groups with robust *t* distributions, unequal variances, and effect sizes, read John K. Kruschke's 2013 paper ["Bayesian Estimation Supersedes the *t* Test"](https://jkkweb.sitehost.iu.edu/articles/Kruschke2013JEPG.pdf) in the *Journal of Experimental Psychology: General*. For the original third-grade reading experiment, see Maribeth C. Schmitt's dissertation record ["The Effects of an Elaborated Directed Reading Activity on the Metacomprehension Skills of Third Graders"](https://docs.lib.purdue.edu/dissertations/AAI8807671/) at Purdue University.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/inference/blob/main/analysis.qmd
+```
+
+###
+
+Keeping `drp` and `joint_post` in silent upstream chunks lets your rendered report display just your two finished graphics while guaranteeing both come from the exact same model.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/inference/
+```
+
+###
+
+Two-dimensional grids work cleanly for estimating $(\mu, \sigma)$ in two groups, and later tutorials introduce conjugate priors and Markov chain Monte Carlo (MCMC) for models with many parameters.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "inference")
+```

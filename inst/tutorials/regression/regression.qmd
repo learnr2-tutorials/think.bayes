@@ -1,0 +1,1354 @@
+---
+title: "Regression"
+subtitle: "Estimating three-parameter Bayesian linear models on a grid for Norfolk County snowfall and the marathon world record."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 17
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(broom)
+library(knitr)
+library(scales)
+knitr::opts_chunk$set(out.width = "90%")
+
+weather <- read_csv("data/2239075.csv.gz", show_col_types = FALSE)
+
+snow <- weather |>
+  mutate(year = year(DATE)) |>
+  summarize(
+    days = n(),
+    snow = sum(SNOW, na.rm = TRUE),
+    .by = year
+  ) |>
+  arrange(year) |>
+  slice(2:(n() - 1)) |>
+  mutate(x = year - round(mean(year)))
+
+snow_post <- expand_grid(
+  slope = seq(-0.5, 1.5, length.out = 51),
+  inter = seq(54, 75, length.out = 41),
+  sigma = seq(20, 35, length.out = 31)
+) |>
+  mutate(
+    prior = 1 / n(),
+    log_lik = reduce(
+      seq_len(nrow(snow)),
+      \(acc, i) acc + dnorm(snow$snow[i] - (inter + slope * snow$x[i]), mean = 0, sd = sigma, log = TRUE),
+      .init = 0
+    ),
+    unnorm = prior * exp(log_lik - max(log_lik)),
+    posterior = unnorm / sum(unnorm)
+  )
+
+marathon <- read_csv("data/marathon.csv", show_col_types = FALSE) |>
+  mutate(
+    date = mdy(str_remove(Date, "\\[.*")),
+    hours = as.numeric(Time) / 3600,
+    speed = 26.2 / hours
+  )
+
+recent_marathon <- marathon |>
+  filter(date > as.Date("1970-01-01")) |>
+  mutate(x = as.numeric(date - as.Date("1995-01-01")) / 365.24)
+
+marathon_post <- expand_grid(
+  slope = seq(0.012, 0.018, length.out = 51),
+  inter = seq(12.4, 12.5, length.out = 41),
+  sigma = seq(0.01, 0.21, length.out = 31)
+) |>
+  mutate(
+    prior = 1 / n(),
+    log_lik = reduce(
+      seq_len(nrow(recent_marathon)),
+      \(acc, i) acc + dnorm(recent_marathon$speed[i] - (inter + slope * recent_marathon$x[i]), mean = 0, sd = sigma, log = TRUE),
+      .init = 0
+    ),
+    unnorm = prior * exp(log_lik - max(log_lik)),
+    posterior = unnorm / sum(unnorm)
+  )
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 17: Regression](https://allendowney.github.io/ThinkBayes2/chap17.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to formulate simple linear regression as a three-parameter normal model, evaluate joint posteriors over slope, intercept, and residual standard deviation on a discrete grid, and generate posterior predictive distributions for future events.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `regression`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Regression"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named regression. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Regression\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Logistic regression models the log-odds of a binary outcome as a linear function of a predictor. Simple linear regression models a continuous measurement directly as a straight-line trend plus random noise, making it ideal for testing whether a noisy time series is rising or falling.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[broom](https://broom.tidymodels.org/)**, **[knitr](https://yihui.org/knitr/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, broom, knitr, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(broom)
+library(knitr)
+library(scales)
+```
+
+###
+
+**broom** tidies ordinary least squares fits from **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** `lm()` so we can center our Bayesian prior grids in sensible ranges, while **knitr** formats fixed-decimal tables and **scales** labels plot axes cleanly.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `regression` repo. Download `2239075.csv.gz` into it from this URL:
+
+```default
+https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/regression/data/2239075.csv.gz
+```
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the regression repo. Download 2239075.csv.gz into it from this URL: https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/regression/data/2239075.csv.gz In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+2239075.csv.gz
+```
+
+###
+
+`2239075.csv.gz` contains daily weather records from May 11, 1967 to May 11, 2020 at the [Blue Hill Meteorological Observatory](https://bluehill.org/) in Norfolk County, Massachusetts, distributed by the [National Oceanic and Atmospheric Administration](https://www.ncei.noaa.gov/cdo-web/) (NOAA).
+
+## Annual snowfall in Norfolk County
+
+Growing up in Norfolk County, Massachusetts, Downey remembered `27` inches of snow falling during the [Blizzard of 1978](https://en.wikipedia.org/wiki/Northeastern_United_States_blizzard_of_1978) and wondered whether winters bring less snow now than when he was young. Regression models a time series $y$ as the sum of a linear function of time $x$ and independent normal errors $\epsilon$ with mean `0` and unknown standard deviation $\sigma$:
+
+$$y = a x + b + \epsilon, \qquad \epsilon \sim \mathcal{N}(0, \sigma)$$
+
+### Exercise 1
+
+Add a chunk to `analysis.qmd` that reads `data/2239075.csv.gz` into a tibble named `weather`, keeping column-type messages out of the rendered page, and prints the first 5 rows of `STATION`, `NAME`, `DATE`, `PRCP`, `SNOW`, `TMAX`, and `TMIN`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-1
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that reads data/2239075.csv.gz into a tibble named weather, keeping column-type messages out of the rendered page, and prints the first 5 rows of STATION, NAME, DATE, PRCP, SNOW, TMAX, and TMIN. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-1-answer
+#| echo: true
+weather <- read_csv("data/2239075.csv.gz", show_col_types = FALSE)
+
+weather |>
+  select(STATION, NAME, DATE, PRCP, SNOW, TMAX, TMIN) |>
+  slice_head(n = 5)
+```
+
+###
+
+`weather` holds `19,360` daily observations across `20` columns at `BLUE HILL COOP, MA US` (`USC00190736`), which maintains the oldest continuous weather record in North America. `SNOW` measures daily snowfall in inches and is missing on only `46` days across the entire 53-year span.
+
+### Exercise 2
+
+Update that data chunk so it also builds a reusable tibble named `snow` that extracts calendar `year` from `DATE`, counts observed `days` and sums `SNOW` (ignoring missing values) for each `year` in chronological order, drops the incomplete first and last years (`1967` and `2020`), and centers time as `x = year - round(mean(year))`. Remove the five-row preview from the data chunk, and start a new working chunk below it that summarizes `years`, `first_year`, `last_year`, `center_year`, `mean_snow`, `sd_snow`, `min_snow`, and `max_snow` formatted to 1 decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-2
+#| echo: false
+learnr2::question(
+  "Update that data chunk so it also builds a reusable tibble named snow that extracts calendar year from DATE, counts observed days and sums SNOW (ignoring missing values) for each year in chronological order, drops the incomplete first and last years (1967 and 2020), and centers time as x = year - round(mean(year)). Remove the five-row preview from the data chunk, and start a new working chunk below it that summarizes years, first_year, last_year, center_year, mean_snow, sd_snow, min_snow, and max_snow formatted to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-2-answer
+#| echo: true
+snow <- weather |>
+  mutate(year = year(DATE)) |>
+  summarize(
+    days = n(),
+    snow = sum(SNOW, na.rm = TRUE),
+    .by = year
+  ) |>
+  arrange(year) |>
+  slice(2:(n() - 1)) |>
+  mutate(x = year - round(mean(year)))
+
+snow |>
+  summarize(
+    years = n(),
+    first_year = min(year),
+    last_year = max(year),
+    center_year = round(mean(year)),
+    mean_snow = mean(snow),
+    sd_snow = sd(snow),
+    min_snow = min(snow),
+    max_snow = max(snow)
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+Dropping `1967` (`235` days) and `2020` (`132` days) leaves `52` complete calendar years from `1968` to `2019` centered at `1994`. Annual snowfall averages `64.2` inches with a standard deviation of `26.5` inches, ranging from `12.5` inches in `1973` to `141.1` inches in `2015`.
+
+### Exercise 3
+
+Before assuming normal residuals $\epsilon \sim \mathcal{N}(0, \sigma)$, compare the empirical distribution of `snow` against a normal cumulative distribution with the same mean and standard deviation. Replace the code in the working chunk so it sorts `snow` in ascending order of `snow`, computes the empirical cumulative proportion `emp_cdf` alongside the normal cumulative probability `norm_cdf` and their difference `cdf_gap`, and displays `year`, `snow`, `emp_cdf`, `norm_cdf`, and `cdf_gap` for `1973`, `1978`, `1994`, `1996`, and `2015` formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-3
+#| echo: false
+learnr2::question(
+  "Before assuming normal residuals, compare the empirical distribution of snow against a normal cumulative distribution with the same mean and standard deviation. Replace the code in the working chunk so it sorts snow in ascending order of snow, computes the empirical cumulative proportion emp_cdf alongside the normal cumulative probability norm_cdf and their difference cdf_gap, and displays year, snow, emp_cdf, norm_cdf, and cdf_gap for 1973, 1978, 1994, 1996, and 2015 formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-3-answer
+#| echo: true
+snow |>
+  arrange(snow) |>
+  mutate(
+    emp_cdf = row_number() / n(),
+    norm_cdf = pnorm(snow, mean = mean(snow), sd = sd(snow)),
+    cdf_gap = emp_cdf - norm_cdf
+  ) |>
+  filter(year %in% c(1973, 1978, 1994, 1996, 2015)) |>
+  select(year, snow, emp_cdf, norm_cdf, cdf_gap) |>
+  arrange(year) |>
+  kable(digits = 3)
+```
+
+###
+
+Across those five benchmark years, `emp_cdf` and `norm_cdf` agree within `0.014` (`1.4` percentage points), including `1978` (`100.6` inches, `0.923` vs `0.915`) and Boston's snowiest modern year in `2015` (`141.1` inches, `1.000` vs `0.998`). Slightly more winters than expected (`61.5%`) sit below the `64.2`-inch mean, yet a normal error model captures overall variation well.
+
+### Exercise 4
+
+Fit an ordinary least squares regression of `snow` on centered year `x` to locate sensible ranges for our three prior distributions. Replace the code in the working chunk to fit that linear model and display its tidy parameter estimates with `90%` confidence intervals alongside the residual standard deviation `resid_sd`, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-4
+#| echo: false
+learnr2::question(
+  "Fit an ordinary least squares regression of snow on centered year x to locate sensible ranges for our three prior distributions. Replace the code in the working chunk to fit that linear model and display its tidy parameter estimates with 90% confidence intervals alongside the residual standard deviation resid_sd, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-4-answer
+#| echo: true
+snow_ols <- lm(snow ~ x, data = snow)
+
+tidy(snow_ols, conf.int = TRUE, conf.level = 0.90) |>
+  mutate(resid_sd = glance(snow_ols)$sigma) |>
+  kable(digits = 3)
+```
+
+###
+
+At `x = 0` (`1994`), expected snowfall is `64.446` inches (`SE = 3.555`), while the estimated slope is `+0.512` inches per year (`SE = 0.237`, `90%` confidence interval `0.115` to `0.909`). The residual standard deviation of `25.638` inches estimates $\sigma$ and guides our prior range for noise.
+
+### Exercise 5
+
+Before evaluating all grid cells, test how the normal likelihood behaves at one parameter triple: `inter = 64`, `slope = 0.51`, and `sigma = 25`. Replace the working chunk so it computes `expected = 64 + 0.51 * x`, `resid = snow - expected`, normal densities and log-densities at mean `0` and standard deviation `25`, and summarizes `n`, residual sum of squares `rss`, raw product `likelihood`, and summed `log_lik`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-5
+#| echo: false
+learnr2::question(
+  "Before evaluating all grid cells, test how the normal likelihood behaves at one parameter triple: inter = 64, slope = 0.51, and sigma = 25. Replace the working chunk so it computes expected = 64 + 0.51 * x, resid = snow - expected, normal densities and log-densities at mean 0 and standard deviation 25, and summarizes n, residual sum of squares rss, raw product likelihood, and summed log_lik. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-5-answer
+#| echo: true
+snow |>
+  mutate(
+    expected = 64 + 0.51 * x,
+    resid = snow - expected,
+    density = dnorm(resid, mean = 0, sd = 25),
+    log_density = dnorm(resid, mean = 0, sd = 25, log = TRUE)
+  ) |>
+  summarize(
+    n = n(),
+    rss = sum(resid^2),
+    likelihood = prod(density),
+    log_lik = sum(log_density)
+  )
+```
+
+###
+
+Multiplying `52` normal densities shrinks `likelihood` to `1.36e-105`. Summing `log_density` (`-241.5`) and subtracting the grid maximum before exponentiating avoids floating-point underflow on longer series while producing identical normalized posteriors.
+
+### Exercise 6
+
+Add a separate chunk above your working chunk that builds a reusable joint posterior tibble named `snow_post` over three uniform grids: `51` values of `slope` from `-0.5` to `1.5`, `41` values of `inter` from `54` to `75`, and `31` values of `sigma` from `20` to `35`. Accumulate the normal log-likelihood across all `52` rows of `snow`, shift by the maximum log-likelihood before exponentiating, normalize `posterior`, and in the working chunk print the row count of `snow_post` alongside the top 5 rows by `posterior`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-6
+#| echo: false
+learnr2::question(
+  "Add a separate chunk above your working chunk that builds a reusable joint posterior tibble named snow_post over three uniform grids: 51 values of slope from -0.5 to 1.5, 41 values of inter from 54 to 75, and 31 values of sigma from 20 to 35. Accumulate the normal log-likelihood across all 52 rows of snow, shift by the maximum log-likelihood before exponentiating, normalize posterior, and in the working chunk print the row count of snow_post alongside the top 5 rows by posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-6-answer
+#| echo: true
+snow_post <- expand_grid(
+  slope = seq(-0.5, 1.5, length.out = 51),
+  inter = seq(54, 75, length.out = 41),
+  sigma = seq(20, 35, length.out = 31)
+) |>
+  mutate(
+    prior = 1 / n(),
+    log_lik = reduce(
+      seq_len(nrow(snow)),
+      \(acc, i) acc + dnorm(snow$snow[i] - (inter + slope * snow$x[i]), mean = 0, sd = sigma, log = TRUE),
+      .init = 0
+    ),
+    unnorm = prior * exp(log_lik - max(log_lik)),
+    posterior = unnorm / sum(unnorm)
+  )
+
+nrow(snow_post)
+snow_post |>
+  slice_max(posterior, n = 5)
+```
+
+###
+
+Giving the three grids distinct lengths (`51 * 41 * 31 = 64,821` parameter triples) allocates the finest grid spacing (`0.04` inches per year) to `slope` and fewer points to `sigma`. Vectorizing `dnorm()` across all `64,821` triples per year evaluates just `52` compiled vector calls instead of `64,821` row-by-row loops.
+
+### Exercise 7
+
+Extract the marginal posterior distributions of `inter`, `sigma`, and `slope` from `snow_post` by summing `posterior` over the other two parameters. Replace the working chunk to report each parameter's posterior mean, posterior SD, `90%` credible interval (`5th` to `95th` percentile), median, and largest boundary probability (`max(first(prob), last(prob))`), formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-7
+#| echo: false
+learnr2::question(
+  "Extract the marginal posterior distributions of inter, sigma, and slope from snow_post by summing posterior over the other two parameters. Replace the working chunk to report each parameter's posterior mean, posterior SD, 90% credible interval (5th to 95th percentile), median, and largest boundary probability (max(first(prob), last(prob))), formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-7-answer
+#| echo: true
+bind_rows(
+  snow_post |> summarize(prob = sum(posterior), .by = inter) |> transmute(param = "inter", value = inter, prob),
+  snow_post |> summarize(prob = sum(posterior), .by = sigma) |> transmute(param = "sigma", value = sigma, prob),
+  snow_post |> summarize(prob = sum(posterior), .by = slope) |> transmute(param = "slope", value = slope, prob)
+) |>
+  arrange(param, value) |>
+  mutate(cdf = cumsum(prob), .by = param) |>
+  summarize(
+    post_mean = sum(value * prob),
+    post_sd = sqrt(sum((value - sum(value * prob))^2 * prob)),
+    ci_90_low = value[which(cdf >= 0.05)[1]],
+    median = value[which(cdf >= 0.50)[1]],
+    ci_90_high = value[which(cdf >= 0.95)[1]],
+    edge_prob_max = max(first(prob), last(prob)),
+    .by = param
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+`sigma` is a nuisance parameter whose posterior mean of `26.271` inches (`90%` credible interval `22.500` to `31.000`) we must estimate to propagate realistic noise into `slope` and `inter`. Maximum edge probabilities of `0.002` or smaller confirm that none of our three uniform prior intervals cut off plausible values.
+
+### Exercise 8
+
+Compare ordinary least squares against our Bayesian 3D grid on snowfall change per decade (`10 * slope`). Replace the working chunk to build a two-row table (`"OLS (t-interval)"` and `"Bayesian 3D Grid"`) showing decade trend estimate, standard error or posterior SD, `90%` interval bounds, and the Bayesian posterior probability `prob_declining` that `slope < 0`, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-8
+#| echo: false
+learnr2::question(
+  "Compare ordinary least squares against our Bayesian 3D grid on snowfall change per decade (10 * slope). Replace the working chunk to build a two-row table (\"OLS (t-interval)\" and \"Bayesian 3D Grid\") showing decade trend estimate, standard error or posterior SD, 90% interval bounds, and the Bayesian posterior probability prob_declining that slope < 0, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-8-answer
+#| echo: true
+slope_marg <- snow_post |>
+  summarize(prob = sum(posterior), .by = slope) |>
+  arrange(slope) |>
+  mutate(decade_change = 10 * slope, cdf = cumsum(prob))
+
+ols_slope <- tidy(lm(snow ~ x, data = snow), conf.int = TRUE, conf.level = 0.90) |>
+  filter(term == "x")
+
+tibble(
+  method = c("OLS (t-interval)", "Bayesian 3D Grid"),
+  estimate_decade = c(10 * ols_slope$estimate, sum(slope_marg$decade_change * slope_marg$prob)),
+  sd_or_se = c(
+    10 * ols_slope$std.error,
+    sqrt(sum((slope_marg$decade_change - sum(slope_marg$decade_change * slope_marg$prob))^2 * slope_marg$prob))
+  ),
+  low_90 = c(10 * ols_slope$conf.low, slope_marg$decade_change[which(slope_marg$cdf >= 0.05)[1]]),
+  high_90 = c(10 * ols_slope$conf.high, slope_marg$decade_change[which(slope_marg$cdf >= 0.95)[1]]),
+  prob_declining = c(NA_real_, sum(slope_marg$prob[slope_marg$slope < 0]))
+) |>
+  kable(digits = 3)
+```
+
+###
+
+Both models estimate `+5.119` inches of additional snowfall per decade, while averaging across unknown `sigma` gives a `2.437`-inch posterior SD and a `90%` credible interval from `+1.000` to `+9.000` inches per decade. Only `1.8%` (`0.018`) of the posterior distribution lies below zero, refuting Downey's conjecture that winters have grown less snowy.
+
+### Exercise 9
+
+Quantify the cumulative snowfall increase from `1968` (`x = -26`) to `2019` (`x = 25`) and verify why centering `x` at `1994` kept the parameters independent. Replace the working chunk to compute posterior expected snowfall in `1968`, posterior expected snowfall in `2019`, their `51`-year difference, and the posterior correlation between `slope` and `inter`, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-9
+#| echo: false
+learnr2::question(
+  "Quantify the cumulative snowfall increase from 1968 (x = -26) to 2019 (x = 25) and verify why centering x at 1994 kept the parameters independent. Replace the working chunk to compute posterior expected snowfall in 1968, posterior expected snowfall in 2019, their 51-year difference, and the posterior correlation between slope and inter, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-9-answer
+#| echo: true
+snow_post |>
+  mutate(
+    mean_1968 = inter + slope * (1968 - 1994),
+    mean_2019 = inter + slope * (2019 - 1994),
+    shift_51yr = mean_2019 - mean_1968
+  ) |>
+  summarize(
+    exp_1968 = sum(mean_1968 * posterior),
+    exp_2019 = sum(mean_2019 * posterior),
+    exp_shift_51yr = sum(shift_51yr * posterior),
+    cor_slope_inter = sum((slope - sum(slope * posterior)) * (inter - sum(inter * posterior)) * posterior) /
+      (sqrt(sum((slope - sum(slope * posterior))^2 * posterior)) *
+         sqrt(sum((inter - sum(inter * posterior))^2 * posterior)))
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Expected annual snowfall rose by `26.106` inches over that `51`-year span, climbing from `51.139` inches in `1968` to `77.245` inches in `2019`. Because `x` was centered near its sample mean, the posterior correlation between `slope` and `inter` is almost zero (`0.033`), avoiding tilted ridges that would require much wider grids.
+
+### Exercise 10
+
+Start the working chunk with `set.seed(1)`, draw `100` parameter rows from `snow_post` weighted by `posterior` with replacement, and plot annual snowfall (`year` vs `snow`) as points overlaid with those `100` posterior regression lines (`inter + slope * (year - 1994)`) and the ordinary least squares trend line. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-10
+#| echo: false
+learnr2::question(
+  "Start the working chunk with set.seed(1), draw 100 parameter rows from snow_post weighted by posterior with replacement, and plot annual snowfall (year vs snow) as points overlaid with those 100 posterior regression lines (inter + slope * (year - 1994)) and the ordinary least squares trend line. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-10-answer
+#| echo: true
+#| fig-alt: "Scatter plot of annual snowfall in Norfolk County from 1968 to 2019 overlaid with 100 translucent posterior regression lines and the ordinary least squares line. Points scatter widely from 12.5 to 141.1 inches while almost all sampled lines slope upward."
+set.seed(1)
+snow_lines <- snow_post |>
+  slice_sample(n = 100, weight_by = posterior, replace = TRUE) |>
+  mutate(intercept_year = inter - 1994 * slope)
+
+ggplot(snow, aes(x = year, y = snow)) +
+  geom_abline(
+    data = snow_lines,
+    aes(intercept = intercept_year, slope = slope),
+    alpha = 0.12
+  ) +
+  geom_smooth(method = "lm", se = FALSE, formula = y ~ x) +
+  geom_point(alpha = 0.7)
+```
+
+###
+
+Rewriting $b + a(t - 1994)$ as $(b - 1994a) + at$ places all `100` posterior lines directly onto the uncentered `year` axis. Nearly every sampled line slopes upward, yet the `26.5`-inch year-to-year scatter explains why personal memory cannot spot a `+5.1`-inch-per-decade rise on its own.
+
+### Exercise 11
+
+Improve the snowfall plot. Color the `100` posterior lines in translucent steel blue, draw the least squares trend as a dashed dark line, label `1978` and `2015`, format the y-axis with `" in"` suffixes, give it a minimal theme, and add a title, a subtitle stating the decade trend and `90%` credible interval, axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-11
+#| echo: false
+learnr2::question(
+  "Improve the snowfall plot. Color the 100 posterior lines in translucent steel blue, draw the least squares trend as a dashed dark line, label 1978 and 2015, format the y-axis with \" in\" suffixes, give it a minimal theme, and add a title, a subtitle stating the decade trend and 90% credible interval, axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-11-answer
+#| echo: true
+#| fig-alt: "Polished scatter plot of Norfolk County annual snowfall from 1968 to 2019 with 100 steel-blue posterior regression lines, a dashed ordinary least squares trend line, and callout labels on 1978 (100.6 in) and 2015 (141.1 in). Expected snowfall climbs by about 5.1 inches per decade with a 90% credible interval of +1.0 to +9.0 inches per decade."
+set.seed(1)
+snow_lines <- snow_post |>
+  slice_sample(n = 100, weight_by = posterior, replace = TRUE) |>
+  mutate(intercept_year = inter - 1994 * slope)
+
+notable_winters <- snow |>
+  filter(year %in% c(1978, 2015)) |>
+  mutate(label = paste0(year, " (", round(snow, 1), " in)"))
+
+ggplot(snow, aes(x = year, y = snow)) +
+  geom_abline(
+    data = snow_lines,
+    aes(intercept = intercept_year, slope = slope),
+    color = "steelblue",
+    alpha = 0.15
+  ) +
+  geom_smooth(
+    method = "lm",
+    se = FALSE,
+    formula = y ~ x,
+    color = "grey15",
+    linetype = "dashed",
+    linewidth = 0.8
+  ) +
+  geom_point(color = "grey25", size = 1.8, alpha = 0.8) +
+  geom_point(data = notable_winters, color = "firebrick", size = 2.6) +
+  geom_text(
+    data = notable_winters,
+    aes(label = label),
+    nudge_y = 7,
+    size = 3.2,
+    color = "firebrick"
+  ) +
+  scale_y_continuous(labels = label_number(suffix = " in")) +
+  theme_minimal() +
+  labs(
+    title = "Annual Snowfall in Norfolk County, Massachusetts, 1968-2019",
+    subtitle = "Snowfall increased by about 5.1 inches per decade (90% credible interval: +1.0 to +9.0 in/decade)",
+    x = "Calendar Year",
+    y = "Total Annual Snowfall",
+    caption = "52 complete calendar years with 100 posterior regression draws and dashed OLS fit\nSource: NOAA Blue Hill Meteorological Observatory (USC00190736)"
+  )
+```
+
+###
+
+Even `1978` (`100.6` inches) was exceeded in `1996` (`124.4` inches), `2005` (`109.2` inches), `2011` (`103.5` inches), and `2015` (`141.1` inches), illustrating how slow upward trends hide inside wide natural variability.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add Norfolk County snowfall regression
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: annual-snowfall-in-norfolk-county-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add Norfolk County snowfall regression In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+4d8a1c3 (HEAD -> main, origin/main) Add Norfolk County snowfall regression
+a7c03f4 Initial commit
+```
+
+###
+
+Testing Downey's snowfall impression required only the marginal posterior of `slope`. Next we will combine all three parameters `(slope, inter, sigma)` to generate forward predictions for when men's marathon runners will break two hours.
+
+## Predicting a two-hour marathon
+
+Across many running events, world record speed increases along a remarkably straight line over time. In `2019` Eliud Kipchoge covered `26.2` miles in `1:59:40` at a paced exhibition in Vienna, though rotating pacemakers and non-competition rules prevented ratification as a world record. Using the official men's marathon progression, we will fit a Bayesian linear model and predict when an official record will reach the two-hour pace of `13.1` miles per hour.
+
+### Exercise 1
+
+Download `marathon.csv` into your `data` directory from this URL:
+
+```default
+https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/regression/data/marathon.csv
+```
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-1
+#| echo: false
+learnr2::question(
+  "Download marathon.csv into your data directory from this URL: https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/regression/data/marathon.csv In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+2239075.csv.gz
+marathon.csv
+```
+
+###
+
+`marathon.csv` contains `50` historically recognized men's marathon world bests and ratified world records from Johnny Hayes at the `1908` London Olympics through Eliud Kipchoge's `2:01:39` at the `2018` Berlin Marathon.
+
+### Exercise 2
+
+Add a new chunk to `analysis.qmd` that reads `data/marathon.csv` into `marathon` while keeping column-type messages out of the rendered page, removes any bracketed footnote tag from `Date` before parsing it as a `date`, and computes `hours` and `speed` in miles per hour (`26.2 / hours`). Start a new working chunk below it that prints rows `1`, `5`, `10`, `32`, `33`, and `50` (`Name`, `Nationality`, `date`, `Time`, and `speed`) formatted to 2 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-2
+#| echo: false
+learnr2::question(
+  "Add a new chunk to analysis.qmd that reads data/marathon.csv into marathon while keeping column-type messages out of the rendered page, removes any bracketed footnote tag from Date before parsing it as a date, and computes hours and speed in miles per hour (26.2 / hours). Start a new working chunk below it that prints rows 1, 5, 10, 32, 33, and 50 (Name, Nationality, date, Time, and speed) formatted to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-2-answer
+#| echo: true
+marathon <- read_csv("data/marathon.csv", show_col_types = FALSE) |>
+  mutate(
+    date = mdy(str_remove(Date, "\\[.*")),
+    hours = as.numeric(Time) / 3600,
+    speed = 26.2 / hours
+  )
+
+marathon |>
+  select(Name, Nationality, date, Time, speed) |>
+  slice(c(1, 5, 10, 32, 33, 50)) |>
+  kable(digits = 2)
+```
+
+###
+
+Stripping `[nb 6]` from Henry Barrett's `May 26, 1909[nb 6]` string lets **[lubridate](https://lubridate.tidyverse.org/)** `mdy()` parse all `50` dates cleanly without missing values. Record speed climbed from `8.97` mph (`1908`) and `10.30` mph (`1920`) to `12.92` mph (`2018`), just `0.18` mph shy of `13.10` mph.
+
+### Exercise 3
+
+Check whether marathon speeds rose at the same rate across the entire century or slowed after `1970`. Replace the working chunk to split `marathon` into `"1908-1969"` and `"1970-2018"` (`date > as.Date("1970-01-01")`), summarizing `records`, `first_date`, `last_date`, `start_mph`, `end_mph`, and average `mph_per_decade` across each era's date span, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-3
+#| echo: false
+learnr2::question(
+  "Check whether marathon speeds rose at the same rate across the entire century or slowed after 1970. Replace the working chunk to split marathon into \"1908-1969\" and \"1970-2018\" (date > as.Date(\"1970-01-01\")), summarizing records, first_date, last_date, start_mph, end_mph, and average mph_per_decade across each era's date span, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-3-answer
+#| echo: true
+marathon |>
+  mutate(era = if_else(date > as.Date("1970-01-01"), "1970-2018", "1908-1969")) |>
+  summarize(
+    records = n(),
+    first_date = min(date),
+    last_date = max(date),
+    start_mph = first(speed),
+    end_mph = last(speed),
+    mph_per_decade = (last(speed) - first(speed)) / (as.numeric(max(date) - min(date)) / 3652.4),
+    .by = era
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Record speed surged by `0.536` mph per decade from `1908` to `1969` (`8.972` to `12.228` mph across `32` records), then slowed to a steady `0.162` mph per decade across the `18` records since `1970`. Modeling only the post-`1970` progression prevents early amateur gains from biasing modern forecasts.
+
+### Exercise 4
+
+Update the `marathon` data chunk so it also defines `recent_marathon` filtered to dates after January 1, `1970` with centered years `x = as.numeric(date - as.Date("1995-01-01")) / 365.24`. Replace the working chunk to fit an ordinary least squares regression of `speed` on `x` in `recent_marathon` and display tidy estimates with `90%` confidence intervals alongside `resid_sd`, formatted to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-4
+#| echo: false
+learnr2::question(
+  "Update the marathon data chunk so it also defines recent_marathon filtered to dates after January 1, 1970 with centered years x = as.numeric(date - as.Date(\"1995-01-01\")) / 365.24. Replace the working chunk to fit an ordinary least squares regression of speed on x in recent_marathon and display tidy estimates with 90% confidence intervals alongside resid_sd, formatted to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-4-answer
+#| echo: true
+recent_marathon <- marathon |>
+  filter(date > as.Date("1970-01-01")) |>
+  mutate(x = as.numeric(date - as.Date("1995-01-01")) / 365.24)
+
+marathon_ols <- lm(speed ~ x, data = recent_marathon)
+
+tidy(marathon_ols, conf.int = TRUE, conf.level = 0.90) |>
+  mutate(resid_sd = glance(marathon_ols)$sigma) |>
+  kable(digits = 4)
+```
+
+###
+
+Interpolated world record speed on January 1, `1995` is `12.4606` mph (`SE = 0.0101`), rising at `0.0155` mph per year (`SE = 0.0007`) with residual scatter of just `0.0428` mph around the line. Those tight standard errors tell us where to place our three uniform priors.
+
+### Exercise 5
+
+Add a separate chunk above your working chunk that builds a reusable posterior grid `marathon_post` over `51` values of `slope` from `0.012` to `0.018`, `41` values of `inter` from `12.4` to `12.5`, and `31` values of `sigma` from `0.01` to `0.21`. Sum normal log-densities across all `18` rows of `recent_marathon`, normalize `posterior`, and in the working chunk display the top 5 rows by `posterior` formatted to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-5
+#| echo: false
+learnr2::question(
+  "Add a separate chunk above your working chunk that builds a reusable posterior grid marathon_post over 51 values of slope from 0.012 to 0.018, 41 values of inter from 12.4 to 12.5, and 31 values of sigma from 0.01 to 0.21. Sum normal log-densities across all 18 rows of recent_marathon, normalize posterior, and in the working chunk display the top 5 rows by posterior formatted to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-5-answer
+#| echo: true
+marathon_post <- expand_grid(
+  slope = seq(0.012, 0.018, length.out = 51),
+  inter = seq(12.4, 12.5, length.out = 41),
+  sigma = seq(0.01, 0.21, length.out = 31)
+) |>
+  mutate(
+    prior = 1 / n(),
+    log_lik = reduce(
+      seq_len(nrow(recent_marathon)),
+      \(acc, i) acc + dnorm(recent_marathon$speed[i] - (inter + slope * recent_marathon$x[i]), mean = 0, sd = sigma, log = TRUE),
+      .init = 0
+    ),
+    unnorm = prior * exp(log_lik - max(log_lik)),
+    posterior = unnorm / sum(unnorm)
+  )
+
+marathon_post |>
+  slice_max(posterior, n = 5) |>
+  kable(digits = 4)
+```
+
+###
+
+Unlike snowfall's `-241.5`, `log_lik` is positive (`+32.1592`) here because a normal density with `sd = 0.0433` peaks above `9.2`, making the log-density of small residuals positive. Probability densities can exceed `1` whenever their scale is narrow, as long as they integrate to `1`.
+
+### Exercise 6
+
+Summarize the marginal posterior distributions of `inter`, `sigma`, and decade pace gain `decade_slope = 10 * slope` from `marathon_post`. Replace the working chunk to compute posterior mean, posterior SD, `90%` credible interval (`5th` to `95th` percentile), median, and maximum boundary probability for each parameter, formatted to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-6
+#| echo: false
+learnr2::question(
+  "Summarize the marginal posterior distributions of inter, sigma, and decade pace gain decade_slope = 10 * slope from marathon_post. Replace the working chunk to compute posterior mean, posterior SD, 90% credible interval (5th to 95th percentile), median, and maximum boundary probability for each parameter, formatted to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-6-answer
+#| echo: true
+bind_rows(
+  marathon_post |> summarize(prob = sum(posterior), .by = inter) |> transmute(param = "inter", value = inter, prob),
+  marathon_post |> summarize(prob = sum(posterior), .by = sigma) |> transmute(param = "sigma", value = sigma, prob),
+  marathon_post |> summarize(prob = sum(posterior), .by = slope) |> transmute(param = "decade_slope", value = 10 * slope, prob)
+) |>
+  arrange(param, value) |>
+  mutate(cdf = cumsum(prob), .by = param) |>
+  summarize(
+    post_mean = sum(value * prob),
+    post_sd = sqrt(sum((value - sum(value * prob))^2 * prob)),
+    ci_90_low = value[which(cdf >= 0.05)[1]],
+    median = value[which(cdf >= 0.50)[1]],
+    ci_90_high = value[which(cdf >= 0.95)[1]],
+    edge_prob_max = max(first(prob), last(prob)),
+    .by = param
+  ) |>
+  kable(digits = 4)
+```
+
+###
+
+World record speed in `1995` averages `12.4606` mph (`90%` credible interval `12.4425` to `12.4800`) and climbs by `0.1548` mph per decade (`90%` credible interval `0.1428` to `0.1668`). With only `18` records, `sigma` has a right-skewed posterior whose mean (`0.0465` mph) sits slightly above its median (`0.0433` mph) and least squares estimate (`0.0428` mph).
+
+### Exercise 7
+
+Compare when the underlying regression line crosses `13.1` mph (`1995 + (13.1 - inter) / slope`) against when a noisy individual record crosses `13.1` mph (`1995 + (13.1 - (inter + epsilon)) / slope` with $\epsilon \sim \mathcal{N}(0, \sigma)$). Start the working chunk with `set.seed(1)`, draw `1,000` rows from `marathon_post` weighted by `posterior` with replacement, and summarize the `5th`, `50th`, and `95th` percentiles alongside the probability of crossing before `2032` for both quantities, formatted to 2 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-7
+#| echo: false
+learnr2::question(
+  "Compare when the underlying regression line crosses 13.1 mph (1995 + (13.1 - inter) / slope) against when a noisy individual record crosses 13.1 mph (1995 + (13.1 - (inter + epsilon)) / slope with normal noise sigma). Start the working chunk with set.seed(1), draw 1,000 rows from marathon_post weighted by posterior with replacement, and summarize the 5th, 50th, and 95th percentiles alongside the probability of crossing before 2032 for both quantities, formatted to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-7-answer
+#| echo: true
+set.seed(1)
+marathon_post |>
+  slice_sample(n = 1000, weight_by = posterior, replace = TRUE) |>
+  mutate(
+    `Regression Line` = 1995 + (13.1 - inter) / slope,
+    `Predictive Record` = 1995 + (13.1 - (inter + rnorm(n(), mean = 0, sd = sigma))) / slope
+  ) |>
+  pivot_longer(c(`Regression Line`, `Predictive Record`), names_to = "quantity", values_to = "year") |>
+  summarize(
+    q05 = quantile(year, 0.05),
+    median = quantile(year, 0.50),
+    q95 = quantile(year, 0.95),
+    prob_before_2032 = mean(year < 2032),
+    .by = quantity
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+Both distributions center on `2036.19`–`2036.23`, when expected record pace reaches `13.10` mph. Including individual-race variation `sigma` widens the `90%` interval from `2033.32`–`2040.17` to `2030.55`–`2043.35` and raises the probability of seeing a sub-two-hour world record before `2032` from `0.01` (`1%`) to `0.12` (`11.5%`).
+
+### Exercise 8
+
+Build a year-by-year posterior predictive summary from `1970` to `2050`. Start the working chunk with `set.seed(1)`, draw `1,000` rows from `marathon_post` weighted by `posterior` with replacement, simulate `pred_speed = inter + slope * (year - 1995) + rnorm(n(), 0, sigma)` across `year = 1970:2050`, compute the `5th`, `50th`, and `95th` percentiles (`low`, `median`, `high`) for each `year`, and display `1970`, `1995`, `2018`, `2030`, `2036`, and `2042` formatted to 2 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-8
+#| echo: false
+learnr2::question(
+  "Build a year-by-year posterior predictive summary from 1970 to 2050. Start the working chunk with set.seed(1), draw 1,000 rows from marathon_post weighted by posterior with replacement, simulate pred_speed = inter + slope * (year - 1995) + rnorm(n(), 0, sigma) across year = 1970:2050, compute the 5th, 50th, and 95th percentiles (low, median, high) for each year, and display 1970, 1995, 2018, 2030, 2036, and 2042 formatted to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-8-answer
+#| echo: true
+set.seed(1)
+marathon_bands <- marathon_post |>
+  slice_sample(n = 1000, weight_by = posterior, replace = TRUE) |>
+  mutate(draw = row_number()) |>
+  expand_grid(year = 1970:2050) |>
+  mutate(
+    x = year - 1995,
+    pred_speed = inter + slope * x + rnorm(n(), mean = 0, sd = sigma)
+  ) |>
+  summarize(
+    low = quantile(pred_speed, 0.05),
+    median = quantile(pred_speed, 0.50),
+    high = quantile(pred_speed, 0.95),
+    .by = year
+  )
+
+marathon_bands |>
+  filter(year %in% c(1970, 1995, 2018, 2030, 2036, 2042)) |>
+  kable(digits = 2)
+```
+
+###
+
+In `2018`, Kipchoge's `12.92` mph Berlin world record already sat slightly above the `95th` percentile (`12.90` mph) of the `1970`–`2018` predictive band. Projecting forward, `high` reaches `13.10` mph in `2030`, `median` reaches `13.10` mph in `2036`, and `low` reaches `13.09` mph in `2042`.
+
+### Exercise 9
+
+Extend that chunk so it linearly interpolates where `high`, `median`, and `low` in `marathon_bands` cross `13.1` mph, reporting each bound's exact `crossing_year` (to 1 decimal place) and corresponding `approx_date` relative to `1995-01-01`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-9
+#| echo: false
+learnr2::question(
+  "Extend that chunk so it linearly interpolates where high, median, and low in marathon_bands cross 13.1 mph, reporting each bound's exact crossing_year (to 1 decimal place) and corresponding approx_date relative to 1995-01-01. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-9-answer
+#| echo: true
+set.seed(1)
+marathon_bands <- marathon_post |>
+  slice_sample(n = 1000, weight_by = posterior, replace = TRUE) |>
+  mutate(draw = row_number()) |>
+  expand_grid(year = 1970:2050) |>
+  mutate(
+    x = year - 1995,
+    pred_speed = inter + slope * x + rnorm(n(), mean = 0, sd = sigma)
+  ) |>
+  summarize(
+    low = quantile(pred_speed, 0.05),
+    median = quantile(pred_speed, 0.50),
+    high = quantile(pred_speed, 0.95),
+    .by = year
+  )
+
+tibble(
+  bound = c("Early (95th percentile)", "Median (50th percentile)", "Late (5th percentile)"),
+  crossing_year = c(
+    approx(marathon_bands$high, marathon_bands$year, xout = 13.1)$y,
+    approx(marathon_bands$median, marathon_bands$year, xout = 13.1)$y,
+    approx(marathon_bands$low, marathon_bands$year, xout = 13.1)$y
+  ),
+  approx_date = as.Date("1995-01-01") + round((crossing_year - 1995) * 365.24)
+) |>
+  kable(digits = 1)
+```
+
+###
+
+Interpolating the predictive ribbon places the median two-hour crossing in `2036.3` (`April 2036`), with a `90%` predictive window running from `2030.5` (`June 2030`) to `2042.4` (`May 2042`).
+
+### Exercise 10
+
+`marathon.csv` ends in `2018`, before two newer ratified records: Eliud Kipchoge's `2:01:09` on `2022-09-25` (`7,269` seconds) and Kelvin Kiptum's `2:00:35` on `2023-10-08` (`7,235` seconds). Start the working chunk with `set.seed(1)`, draw `2,000` rows from `marathon_post` weighted by `posterior` with replacement, and check each post-`2018` record's `actual_mph` against its posterior predictive `median`, `90%` interval (`pred_low90`, `pred_high90`), and upper-tail exceedance probability `prob_exceed`, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-10
+#| echo: false
+learnr2::question(
+  "marathon.csv ends in 2018, before two newer ratified records: Eliud Kipchoge's 2:01:09 on 2022-09-25 (7,269 seconds) and Kelvin Kiptum's 2:00:35 on 2023-10-08 (7,235 seconds). Start the working chunk with set.seed(1), draw 2,000 rows from marathon_post weighted by posterior with replacement, and check each post-2018 record's actual_mph against its posterior predictive median, 90% interval (pred_low90, pred_high90), and upper-tail exceedance probability prob_exceed, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-10-answer
+#| echo: true
+set.seed(1)
+new_records <- tibble(
+  runner = c("Eliud Kipchoge (Berlin 2022)", "Kelvin Kiptum (Chicago 2023)"),
+  date = as.Date(c("2022-09-25", "2023-10-08")),
+  seconds = c(7269, 7235),
+  actual_mph = 26.2 / (seconds / 3600),
+  x = as.numeric(date - as.Date("1995-01-01")) / 365.24
+)
+
+marathon_post |>
+  slice_sample(n = 2000, weight_by = posterior, replace = TRUE) |>
+  mutate(draw = row_number()) |>
+  expand_grid(new_records) |>
+  mutate(pred_mph = inter + slope * x + rnorm(n(), mean = 0, sd = sigma)) |>
+  summarize(
+    actual_mph = first(actual_mph),
+    pred_med = quantile(pred_mph, 0.50),
+    pred_low90 = quantile(pred_mph, 0.05),
+    pred_high90 = quantile(pred_mph, 0.95),
+    prob_exceed = mean(pred_mph >= actual_mph),
+    .by = c(runner, date)
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Kipchoge's `2022` mark (`12.976` mph) sits right at the `95th` percentile (`12.979` mph, `prob_exceed = 0.056`), whereas Kiptum's `2023` mark (`13.037` mph) had only a `0.7%` (`0.007`) chance under the `1970`–`2018` linear trend. Every regression forecast assumes the underlying regime stays unchanged, and carbon-plated racing shoes introduced after `2016` appear to have steepened modern marathon speeds.
+
+### Exercise 11
+
+Start the working chunk with `set.seed(1)` to compute `marathon_bands` across `year = 1970:2050`, and plot `recent_marathon` (`1995 + x` vs `speed`) alongside the posterior predictive `median` curve, the `90%` predictive ribbon (`low` to `high`), and a dashed horizontal reference line at `13.1` mph. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-11
+#| echo: false
+learnr2::question(
+  "Start the working chunk with set.seed(1) to compute marathon_bands across year = 1970:2050, and plot recent_marathon (1995 + x vs speed) alongside the posterior predictive median curve, the 90% predictive ribbon (low to high), and a dashed horizontal reference line at 13.1 mph. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-11-answer
+#| echo: true
+#| fig-alt: "Scatter and ribbon plot of men's marathon world record speeds from 1970 to 2018 with a Bayesian posterior predictive median line and 90% predictive band projected out to 2050. A dashed horizontal line at 13.1 mph marks the two-hour barrier, intersected by the predictive band between 2030 and 2042."
+set.seed(1)
+marathon_bands <- marathon_post |>
+  slice_sample(n = 1000, weight_by = posterior, replace = TRUE) |>
+  mutate(draw = row_number()) |>
+  expand_grid(year = 1970:2050) |>
+  mutate(
+    x = year - 1995,
+    pred_speed = inter + slope * x + rnorm(n(), mean = 0, sd = sigma)
+  ) |>
+  summarize(
+    low = quantile(pred_speed, 0.05),
+    median = quantile(pred_speed, 0.50),
+    high = quantile(pred_speed, 0.95),
+    .by = year
+  )
+
+ggplot(marathon_bands, aes(x = year, y = median)) +
+  geom_ribbon(aes(ymin = low, ymax = high), alpha = 0.2) +
+  geom_line() +
+  geom_hline(yintercept = 13.1, linetype = "dashed") +
+  geom_point(
+    data = recent_marathon,
+    aes(x = 1995 + x, y = speed)
+  )
+```
+
+###
+
+Notice how the `90%` predictive ribbon gradually widens past `2018` as slope uncertainty `(year - 1995) * slope` compounds on top of constant single-race noise `sigma`, cutting across the `13.1` mph line between `2030` and `2042`.
+
+### Exercise 12
+
+Improve the marathon prediction plot. Style the predictive ribbon and median curve cleanly, label the `13.1` mph two-hour barrier, format the y-axis with `" mph"` suffixes, give it a minimal theme, and add a title, a subtitle stating the `2036` median forecast and `2030`–`2042` `90%` predictive interval, axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: predicting-a-two-hour-marathon-12
+#| echo: false
+learnr2::question(
+  "Improve the marathon prediction plot. Style the predictive ribbon and median curve cleanly, label the 13.1 mph two-hour barrier, format the y-axis with \" mph\" suffixes, give it a minimal theme, and add a title, a subtitle stating the 2036 median forecast and 2030-2042 90% predictive interval, axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: predicting-a-two-hour-marathon-12-answer
+#| echo: true
+#| fig-alt: "Polished forecast plot of men's marathon world record speed from 1970 to 2050 showing 18 official records (1970-2018), a green Bayesian posterior predictive median line and 90% ribbon, and a labeled dashed threshold at 13.1 mph for a two-hour marathon. The median projection crosses 13.1 mph in 2036 with a 90% interval from 2030 to 2042."
+set.seed(1)
+marathon_bands <- marathon_post |>
+  slice_sample(n = 1000, weight_by = posterior, replace = TRUE) |>
+  mutate(draw = row_number()) |>
+  expand_grid(year = 1970:2050) |>
+  mutate(
+    x = year - 1995,
+    pred_speed = inter + slope * x + rnorm(n(), mean = 0, sd = sigma)
+  ) |>
+  summarize(
+    low = quantile(pred_speed, 0.05),
+    median = quantile(pred_speed, 0.50),
+    high = quantile(pred_speed, 0.95),
+    .by = year
+  )
+
+ggplot(marathon_bands, aes(x = year, y = median)) +
+  geom_ribbon(aes(ymin = low, ymax = high), fill = "seagreen", alpha = 0.2) +
+  geom_line(color = "seagreen", linewidth = 0.9) +
+  geom_hline(yintercept = 13.1, linetype = "dashed", color = "firebrick", linewidth = 0.7) +
+  annotate(
+    "text",
+    x = 1984,
+    y = 13.13,
+    label = "Two-hour barrier (13.1 mph)",
+    color = "firebrick",
+    size = 3.3
+  ) +
+  geom_point(
+    data = recent_marathon,
+    aes(x = 1995 + x, y = speed),
+    color = "chocolate3",
+    size = 2.2,
+    alpha = 0.85
+  ) +
+  scale_y_continuous(labels = label_number(suffix = " mph")) +
+  theme_minimal() +
+  labs(
+    title = "Men's Marathon World Record Speed and Two-Hour Forecast",
+    subtitle = "At the 1970-2018 pace (+0.15 mph/decade), the median forecast breaks two hours in 2036 (90% interval: 2030-2042)",
+    x = "Year",
+    y = "World Record Speed",
+    caption = "18 official world records (1970-2018) with 1,000 posterior predictive draws\nSource: Wikipedia / World Athletics marathon world record progression"
+  )
+```
+
+###
+
+Combining parameter uncertainty in `(slope, inter)` with individual-race scatter `sigma` turns a straight-line extrapolation into a calibrated `2030`–`2042` probability window for an official sub-two-hour marathon.
+
+## Summary
+
+This tutorial covered [Chapter 17: Regression](https://allendowney.github.io/ThinkBayes2/chap17.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to formulate simple linear regression as a three-parameter normal model, evaluate joint posteriors over slope, intercept, and residual standard deviation on a discrete grid, and generate posterior predictive distributions for future events.
+
+Bayesian regression rests on the same linear-plus-normal model as ordinary least squares regression. The key difference is that it produces a joint posterior distribution for the parameters rather than point estimates alone. With three parameters, evaluating likelihoods across a discrete grid already spans tens of thousands of combinations, and models with more than three parameters quickly outgrow grid algorithms and require conjugate priors or Markov chain Monte Carlo.
+
+To explore daily station summaries from weather observatories across the United States, search the [NOAA Climate Data Online](https://www.ncei.noaa.gov/cdo-web/) archive or visit the [Blue Hill Meteorological Observatory](https://bluehill.org/). For ratified road-running records and eligibility standards, see [World Athletics](https://worldathletics.org/records/by-category/world-records).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/regression/blob/main/analysis.qmd
+```
+
+###
+
+Centering the predictor before fitting a regression model keeps `slope` and `inter` nearly independent in the posterior, making both grid evaluation and MCMC sampling dramatically more efficient.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/regression/
+```
+
+###
+
+In the next chapters, conjugate priors and Markov chain Monte Carlo replace brute-force three-dimensional grids so Bayesian models can scale to many predictors.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "regression")
+```

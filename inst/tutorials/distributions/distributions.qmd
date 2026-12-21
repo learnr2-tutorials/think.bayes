@@ -1,0 +1,1210 @@
+---
+title: "Distributions"
+subtitle: "Representing discrete distributions as tibbles, updating sequentially across cookie draws and dice rolls, and comparing priors and sampling models across 101 bowls."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 3
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 3: Distributions](https://allendowney.github.io/ThinkBayes2/chap03.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to represent discrete probability mass functions as tibbles, update distributions sequentially across cookie draws and dice rolls, find the maximum a posteriori estimate across 101 bowls, and compare uniform and informative priors as well as sampling with and without replacement.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `distributions`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Distributions"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named distributions. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Distributions\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+In statistics, a *distribution* is a set of possible outcomes and their corresponding probabilities. When the outcomes are discrete, we describe the distribution with a *probability mass function*, or PMF, which maps each possible outcome to its probability.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+```
+
+###
+
+In R, a tibble with one row per outcome and a column of probabilities summing to 1 represents any discrete distribution. Multiplying that probability column by likelihoods and dividing by the sum updates every hypothesis at once.
+
+## Discrete distributions and sequential updates
+
+An *empirical* distribution is based on observed counts, as opposed to a theoretical formula. The same normalized table structure represents letter frequencies in a word, prior probabilities across dice, and posterior distributions across 101 bowls of cookies.
+
+### Exercise 1
+
+Start a new chunk that splits the word `"Mississippi"` into its 11 individual characters, counts how many times each distinct letter appears, and adds a column `prob` giving each letter's share of the total. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk that splits the word \"Mississippi\" into its 11 individual characters, counts how many times each distinct letter appears, and adds a column prob giving each letter's share of the total. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-1-answer
+#| echo: true
+tibble(letter = str_split_1("Mississippi", "")) |>
+  count(letter) |>
+  mutate(prob = n / sum(n))
+```
+
+###
+
+The letter `M` appears once out of 11 characters for a probability of 0.0909, while `i` and `s` each appear 4 times for a probability of 0.364. Since letters in a string are not outcomes of a random trial, we use the more general term *quantities* for the distinct values in a discrete distribution.
+
+### Exercise 2
+
+Recall the two-bowl cookie problem: Bowl 1 contains 30 vanilla and 10 chocolate cookies, while Bowl 2 contains 20 vanilla and 20 chocolate cookies. Replace the chunk with a table for `"Bowl 1"` and `"Bowl 2"` that assigns equal prior probabilities of `0.5`, multiplies by the likelihood of drawing a vanilla cookie (`0.75` and `0.50`), and normalizes to compute `unnorm` and `posterior`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-2
+#| echo: false
+learnr2::question(
+  "Recall the two-bowl cookie problem: Bowl 1 contains 30 vanilla and 10 chocolate cookies, while Bowl 2 contains 20 vanilla and 20 chocolate cookies. Replace the chunk with a table for \"Bowl 1\" and \"Bowl 2\" that assigns equal prior probabilities of 0.5, multiplies by the likelihood of drawing a vanilla cookie (0.75 and 0.50), and normalizes to compute unnorm and posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-2-answer
+#| echo: true
+tibble(
+  bowl = c("Bowl 1", "Bowl 2"),
+  prior = c(0.5, 0.5),
+  likelihood = c(0.75, 0.5)
+) |>
+  mutate(
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  )
+```
+
+###
+
+The distribution containing the prior probability for each hypothesis is the *prior distribution*, and the normalized result is the *posterior distribution*. Here the unnormalized products sum to 0.625 (`5/8`), the total probability of the data, giving Bowl 1 a posterior probability of 0.6.
+
+### Exercise 3
+
+Suppose you put each drawn cookie back so the bowl proportions stay fixed, draw a second vanilla cookie from the same bowl, and then draw a chocolate cookie on the third draw (`0.25` likelihood for Bowl 1 and `0.50` for Bowl 2). Update the table sequentially to show `post_1` after one vanilla cookie, `post_2` after two vanilla cookies, and `post_3` after two vanilla cookies and one chocolate cookie. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-3
+#| echo: false
+learnr2::question(
+  "Suppose you put each drawn cookie back so the bowl proportions stay fixed, draw a second vanilla cookie from the same bowl, and then draw a chocolate cookie on the third draw (0.25 likelihood for Bowl 1 and 0.50 for Bowl 2). Update the table sequentially to show post_1 after one vanilla cookie, post_2 after two vanilla cookies, and post_3 after two vanilla cookies and one chocolate cookie. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-3-answer
+#| echo: true
+tibble(
+  bowl = c("Bowl 1", "Bowl 2"),
+  prior = c(0.5, 0.5),
+  like_v = c(0.75, 0.5),
+  like_c = c(0.25, 0.5)
+) |>
+  mutate(
+    post_1 = (prior * like_v) / sum(prior * like_v),
+    post_2 = (post_1 * like_v) / sum(post_1 * like_v),
+    post_3 = (post_2 * like_c) / sum(post_2 * like_c)
+  )
+```
+
+###
+
+After the second vanilla cookie, Bowl 1's posterior probability rises from 0.6 to 0.692, almost 70%. Drawing a chocolate cookie on the third try brings Bowl 1 back down to 0.529, leaving the two bowls close to 50/50.
+
+### Exercise 4
+
+Now suppose a box holds a 6-sided die, an 8-sided die, and a 12-sided die. Replace the chunk with a table for dice `6`, `8`, and `12` starting from equal priors of `1/3`, and compute `post_1` after rolling a `1` followed by `post_1_7` after rolling the same die again and getting a `7` (setting the likelihood to `0` when the outcome exceeds the number of sides). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-4
+#| echo: false
+learnr2::question(
+  "Now suppose a box holds a 6-sided die, an 8-sided die, and a 12-sided die. Replace the chunk with a table for dice 6, 8, and 12 starting from equal priors of 1/3, and compute post_1 after rolling a 1 followed by post_1_7 after rolling the same die again and getting a 7 (setting the likelihood to 0 when the outcome exceeds the number of sides). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-4-answer
+#| echo: true
+tibble(
+  die = c(6, 8, 12),
+  prior = 1 / 3,
+  like_1 = 1 / die,
+  like_7 = if_else(7 > die, 0, 1 / die)
+) |>
+  mutate(
+    post_1 = (prior * like_1) / sum(prior * like_1),
+    post_1_7 = (post_1 * like_7) / sum(post_1 * like_7)
+  )
+```
+
+###
+
+After rolling a `1`, the 6-sided die leads at 0.444 (`4/9`). Because rolling a `7` on a 6-sided die has likelihood 0, the second roll eliminates the 6-sided die completely and raises the posterior probability of the 8-sided die to 0.692.
+
+### Exercise 5
+
+Generalize the die update so it can process a sequence of rolls of any length: start from equal priors on the `6`-, `8`-, and `12`-sided dice, update sequentially across the four rolls `1`, `3`, `5`, and `7` (assigning zero likelihood whenever a roll exceeds `die`), and display the final posterior distribution. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-5
+#| echo: false
+learnr2::question(
+  "Generalize the die update so it can process a sequence of rolls of any length: start from equal priors on the 6-, 8-, and 12-sided dice, update sequentially across the four rolls 1, 3, 5, and 7 (assigning zero likelihood whenever a roll exceeds die), and display the final posterior distribution. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-5-answer
+#| echo: true
+update_dice <- function(dist, roll) {
+  dist |>
+    mutate(
+      likelihood = if_else(roll > die, 0, 1 / die),
+      posterior = (posterior * likelihood) / sum(posterior * likelihood)
+    )
+}
+
+reduce(
+  c(1, 3, 5, 7),
+  update_dice,
+  .init = tibble(die = c(6, 8, 12), posterior = 1 / 3)
+)
+```
+
+###
+
+The roll of `7` eliminates the 6-sided die, and each of the four rolls is 1.5 times as likely on the 8-sided die (`0.125`) as on the 12-sided die (`0.0833`). Compounding that `1.5` ratio across four rolls raises the 8-sided die's posterior probability to 0.835 (`81/97`), leaving 0.165 for the 12-sided die.
+
+### Exercise 6
+
+Suppose the box instead contains 1 four-sided die, 2 six-sided dice, 3 eight-sided dice, 4 twelve-sided dice, and 5 twenty-sided dice. Replace the chunk with a table for dice `4`, `6`, `8`, `12`, and `20` whose prior is proportional to those counts, update for a single roll of `7`, and print the table. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-6
+#| echo: false
+learnr2::question(
+  "Suppose the box instead contains 1 four-sided die, 2 six-sided dice, 3 eight-sided dice, 4 twelve-sided dice, and 5 twenty-sided dice. Replace the chunk with a table for dice 4, 6, 8, 12, and 20 whose prior is proportional to those counts, update for a single roll of 7, and print the table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-6-answer
+#| echo: true
+tibble(
+  die = c(4, 6, 8, 12, 20),
+  dice_count = 1:5
+) |>
+  mutate(
+    prior = dice_count / sum(dice_count),
+    likelihood = if_else(7 > die, 0, 1 / die),
+    posterior = (prior * likelihood) / sum(prior * likelihood)
+  )
+```
+
+###
+
+Even though 20-sided dice start with the largest prior (`0.333`), rolling a `7` eliminates the 4- and 6-sided dice and puts the 8-sided die first at 0.391, ahead of the 12-sided (`0.348`) and 20-sided (`0.261`) dice. You do not even need to normalize `dice_count` beforehand if you only want `posterior`, because dividing `unnorm` by its sum normalizes everything at the end.
+
+### Exercise 7
+
+Now expand the cookie problem to 101 bowls numbered `0` to `100`, where Bowl `x` contains `x`% vanilla cookies and `100 - x`% chocolate cookies. Replace the chunk with a table of bowls `0` through `100` using a uniform prior, compute `post_1` after drawing one vanilla cookie (`bowl / 100`), and filter to bowls `0`, `25`, `50`, `75`, and `100`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-7
+#| echo: false
+learnr2::question(
+  "Now expand the cookie problem to 101 bowls numbered 0 to 100, where Bowl x contains x% vanilla cookies and 100 - x% chocolate cookies. Replace the chunk with a table of bowls 0 through 100 using a uniform prior, compute post_1 after drawing one vanilla cookie (bowl / 100), and filter to bowls 0, 25, 50, 75, and 100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-7-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  prior = 1 / 101,
+  like_v = bowl / 100
+) |>
+  mutate(post_1 = (prior * like_v) / sum(prior * like_v)) |>
+  filter(bowl %in% c(0, 25, 50, 75, 100))
+```
+
+###
+
+Since all 101 hypotheses share the same starting probability of 0.00990, the prior distribution is *uniform*. After one vanilla cookie, Bowl 0 drops to 0 because it holds no vanilla cookies, Bowl 50 stays at 0.00990, and Bowl 100 doubles to 0.0198 along a straight line.
+
+### Exercise 8
+
+Extend the 101-bowl update (putting each cookie back after drawing) to add `post_2` after a second vanilla cookie and `post_3` after a third draw yields a chocolate cookie (`1 - bowl / 100`), then filter to bowls `0`, `25`, `50`, `75`, and `100`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-8
+#| echo: false
+learnr2::question(
+  "Extend the 101-bowl update (putting each cookie back after drawing) to add post_2 after a second vanilla cookie and post_3 after a third draw yields a chocolate cookie (1 - bowl / 100), then filter to bowls 0, 25, 50, 75, and 100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-8-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  prior = 1 / 101,
+  like_v = bowl / 100,
+  like_c = 1 - bowl / 100
+) |>
+  mutate(
+    post_1 = (prior * like_v) / sum(prior * like_v),
+    post_2 = (post_1 * like_v) / sum(post_1 * like_v),
+    post_3 = (post_2 * like_c) / sum(post_2 * like_c)
+  ) |>
+  filter(bowl %in% c(0, 25, 50, 75, 100))
+```
+
+###
+
+After two vanilla cookies, Bowl 100 climbs to 0.0296 while Bowl 25 sinks to 0.00185. Drawing one chocolate cookie eliminates Bowl 100 (`post_3 = 0`) because it contains no chocolate cookies, leaving Bowl 75 (`0.0169`) higher than Bowl 50 (`0.0150`).
+
+### Exercise 9
+
+Replace the filter at the end of the 101-bowl pipeline with a summary of `post_3` that reports the bowl with the highest posterior probability (`map_bowl`), that peak probability (`max_prob`), and the posterior mean bowl number (`post_mean`, the probability-weighted sum of `bowl`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-9
+#| echo: false
+learnr2::question(
+  "Replace the filter at the end of the 101-bowl pipeline with a summary of post_3 that reports the bowl with the highest posterior probability (map_bowl), that peak probability (max_prob), and the posterior mean bowl number (post_mean, the probability-weighted sum of bowl). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-9-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  prior = 1 / 101,
+  like_v = bowl / 100,
+  like_c = 1 - bowl / 100
+) |>
+  mutate(
+    post_1 = (prior * like_v) / sum(prior * like_v),
+    post_2 = (post_1 * like_v) / sum(post_1 * like_v),
+    post_3 = (post_2 * like_c) / sum(post_2 * like_c)
+  ) |>
+  summarize(
+    map_bowl = bowl[which.max(post_3)],
+    max_prob = max(post_3),
+    post_mean = sum(bowl * post_3)
+  )
+```
+
+###
+
+The quantity with the highest posterior probability is the *MAP*, short for maximum a posteriori probability, which lands at Bowl 67 (`0.0178`) and matches the `2/3` fraction of vanilla cookies in the data. Because the distribution tails off more gradually toward lower bowls than toward 100, the posterior mean is lower at 60.0.
+
+### Exercise 10
+
+Reshape the 101-bowl distributions into a long table with columns `bowl`, `stage`, and `probability` covering the four stages in update order—`"Prior"`, `"1 Vanilla"`, `"2 Vanilla"`, and `"2 Vanilla, 1 Chocolate"`—so that `stage` preserves that order when plotted, and print the table. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-10
+#| echo: false
+learnr2::question(
+  "Reshape the 101-bowl distributions into a long table with columns bowl, stage, and probability covering the four stages in update order (\"Prior\", \"1 Vanilla\", \"2 Vanilla\", and \"2 Vanilla, 1 Chocolate\") so that stage preserves that order when plotted, and print the table. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-10-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  Prior = 1 / 101,
+  `1 Vanilla` = (Prior * (bowl / 100)) / sum(Prior * (bowl / 100)),
+  `2 Vanilla` = (`1 Vanilla` * (bowl / 100)) / sum(`1 Vanilla` * (bowl / 100)),
+  `2 Vanilla, 1 Chocolate` = (`2 Vanilla` * (1 - bowl / 100)) /
+    sum(`2 Vanilla` * (1 - bowl / 100))
+) |>
+  pivot_longer(-bowl, names_to = "stage", values_to = "probability") |>
+  mutate(stage = fct_inorder(stage))
+```
+
+###
+
+Stacking the four distributions produces 404 rows, 101 bowls for each stage. As the chapter notes, this example is not really about bowls at all: it is a grid of 101 hypotheses for estimating an unknown proportion of vanilla cookies in a single bowl.
+
+### Exercise 11
+
+Pipe that reshaped table into a line chart of `probability` against `bowl`, with one colored line per `stage`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-11
+#| echo: false
+learnr2::question(
+  "Pipe that reshaped table into a line chart of probability against bowl, with one colored line per stage. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-11-answer
+#| echo: true
+#| fig-alt: "Line chart of probability across bowls 0 to 100 for four stages: a flat horizontal Prior near 0.01, an upward straight line for 1 Vanilla reaching 0.02 at bowl 100, an upward curve for 2 Vanilla reaching nearly 0.03 at bowl 100, and an arch for 2 Vanilla, 1 Chocolate peaking at bowl 67 and hitting 0 at bowls 0 and 100."
+tibble(
+  bowl = 0:100,
+  Prior = 1 / 101,
+  `1 Vanilla` = (Prior * (bowl / 100)) / sum(Prior * (bowl / 100)),
+  `2 Vanilla` = (`1 Vanilla` * (bowl / 100)) / sum(`1 Vanilla` * (bowl / 100)),
+  `2 Vanilla, 1 Chocolate` = (`2 Vanilla` * (1 - bowl / 100)) /
+    sum(`2 Vanilla` * (1 - bowl / 100))
+) |>
+  pivot_longer(-bowl, names_to = "stage", values_to = "probability") |>
+  mutate(stage = fct_inorder(stage)) |>
+  ggplot(aes(x = bowl, y = probability, color = stage)) +
+  geom_line()
+```
+
+###
+
+Each cookie visibly reshapes our belief: the flat line at 0.00990 tilts into a diagonal after the first vanilla cookie and bends into a curve peaking near 0.03 after the second. The chocolate cookie pulls the right endpoint down to 0 and forms a smooth arch peaking at Bowl 67.
+
+### Exercise 12
+
+Improve the line chart. Make the lines slightly thicker so the four curves are easy to distinguish, add a title, human-readable axis and legend labels, a subtitle stating how the three draws move the flat prior to a peak at Bowl 67, and a caption naming the source. Give it a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-12
+#| echo: false
+learnr2::question(
+  "Improve the line chart. Make the lines slightly thicker so the four curves are easy to distinguish, add a title, human-readable axis and legend labels, a subtitle stating how the three draws move the flat prior to a peak at Bowl 67, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-12-answer
+#| echo: true
+#| fig-alt: "Line chart of probability across bowls 0 to 100 for four sequential update stages. Two vanilla draws push probability toward Bowl 100, and one chocolate draw rules out Bowl 100 and places the MAP peak at Bowl 67."
+tibble(
+  bowl = 0:100,
+  Prior = 1 / 101,
+  `1 Vanilla` = (Prior * (bowl / 100)) / sum(Prior * (bowl / 100)),
+  `2 Vanilla` = (`1 Vanilla` * (bowl / 100)) / sum(`1 Vanilla` * (bowl / 100)),
+  `2 Vanilla, 1 Chocolate` = (`2 Vanilla` * (1 - bowl / 100)) /
+    sum(`2 Vanilla` * (1 - bowl / 100))
+) |>
+  pivot_longer(-bowl, names_to = "stage", values_to = "probability") |>
+  mutate(stage = fct_inorder(stage)) |>
+  ggplot(aes(x = bowl, y = probability, color = stage)) +
+  geom_line(linewidth = 0.9) +
+  theme_minimal() +
+  labs(
+    title = "Sequential Bayesian Updates Across 101 Cookie Bowls",
+    subtitle = "Two vanilla cookies and one chocolate cookie move a flat prior to a MAP peak at Bowl 67",
+    x = "Bowl Number (% Vanilla Cookies)",
+    y = "Probability",
+    color = "Update Stage",
+    caption = "Source: Think Bayes (2nd ed.), Chapter 3, 101 Bowls problem"
+  )
+```
+
+###
+
+Even with a clear peak at Bowl 67, the curve after three cookies remains broad: every bowl from 39 to 89 still carries a posterior probability above 0.010. Three draws rule out pure chocolate and pure vanilla, yet leave wide uncertainty about the exact proportion.
+
+### Exercise 13
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add sequential updates for 101 cookie bowls
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: discrete-distributions-and-sequential-updates-13
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add sequential updates for 101 cookie bowls In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+8f3a21c (HEAD -> main, origin/main) Add sequential updates for 101 cookie bowls
+a7c03f4 Initial commit
+```
+
+###
+
+Sequential updating follows one rule regardless of how many hypotheses are in the table: each posterior becomes the prior for the next piece of evidence. Any hypothesis that receives a likelihood of zero on one observation stays at zero on every update after it.
+
+## Priors and sampling in 101 bowls
+
+In Topic 1 we replaced every cookie after drawing and started from a uniform prior across all 101 bowls. Now we test how much the posterior changes when cookies are drawn *without replacement* from finite bowls, and how an informative prior competes with longer sequences of draws.
+
+### Exercise 1
+
+Start a new chunk returning to the two 40-cookie bowls—Bowl 1 with 30 vanilla and 10 chocolate, Bowl 2 with 20 vanilla and 20 chocolate—and compute the posterior from equal priors after drawing two vanilla cookies and one chocolate cookie **without replacement** (so the bowl shrinks from 40 to 39 to 38 cookies), alongside the with-replacement posterior. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk returning to the two 40-cookie bowls (Bowl 1 with 30 vanilla and 10 chocolate, Bowl 2 with 20 vanilla and 20 chocolate) and compute the posterior from equal priors after drawing two vanilla cookies and one chocolate cookie without replacement (so the bowl shrinks from 40 to 39 to 38 cookies), alongside the with-replacement posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-1-answer
+#| echo: true
+tibble(
+  bowl = c("Bowl 1", "Bowl 2"),
+  v = c(30, 20),
+  c = c(10, 20),
+  prior = c(0.5, 0.5)
+) |>
+  mutate(
+    like_no_replace = (v / 40) * ((v - 1) / 39) * (c / 38),
+    post_no_replace = (prior * like_no_replace) / sum(prior * like_no_replace),
+    like_replace = (v / 40)^2 * (c / 40),
+    post_replace = (prior * like_replace) / sum(prior * like_replace)
+  )
+```
+
+###
+
+Without replacement, Bowl 1's posterior probability is 0.534 (`87/163`), slightly higher than the 0.529 (`9/17`) obtained with replacement. Removing the first vanilla cookie reduces Bowl 2's second-vanilla chance (`19/39` down from `20/40`) proportionately more than Bowl 1's (`29/39` down from `30/40`).
+
+### Exercise 2
+
+On the 101 bowls (`0` to `100`, uniform prior, with replacement), check whether draw order matters or whether a single grid update gives the same answer: compare the sequential posterior for `"V, V, C"`, the sequential posterior for `"C, V, V"`, and the one-step grid update using `(bowl / 100)^2 * (1 - bowl / 100)`, summarizing the maximum absolute differences between them. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-2
+#| echo: false
+learnr2::question(
+  "On the 101 bowls (0 to 100, uniform prior, with replacement), check whether draw order matters or whether a single grid update gives the same answer: compare the sequential posterior for \"V, V, C\", the sequential posterior for \"C, V, V\", and the one-step grid update using (bowl / 100)^2 * (1 - bowl / 100), summarizing the maximum absolute differences between them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-2-answer
+#| echo: true
+tibble(bowl = 0:100, prior = 1 / 101, p = bowl / 100) |>
+  mutate(
+    v1 = (prior * p) / sum(prior * p),
+    v2 = (v1 * p) / sum(v1 * p),
+    post_vvc = (v2 * (1 - p)) / sum(v2 * (1 - p)),
+    c1 = (prior * (1 - p)) / sum(prior * (1 - p)),
+    c2 = (c1 * p) / sum(c1 * p),
+    post_cvv = (c2 * p) / sum(c2 * p),
+    post_grid = (prior * p^2 * (1 - p)) / sum(prior * p^2 * (1 - p))
+  ) |>
+  summarize(
+    max_diff_order = max(abs(post_vvc - post_cvv)),
+    max_diff_grid = max(abs(post_vvc - post_grid))
+  )
+```
+
+###
+
+Both maximum differences are `6.94e-18`, zero up to floating-point rounding, showing that draw order is irrelevant when draws are independent given the bowl. Multiplying the prior by `p^v * (1 - p)^c` updates all 101 bowls in one step because any combinatorial multiplier counting possible orderings cancels out when normalizing.
+
+### Exercise 3
+
+Now suppose each bowl `0` through `100` physically contains exactly 100 cookies (`bowl` vanilla and `100 - bowl` chocolate). Replace the chunk to compute the uniform-prior posterior for 2 vanilla cookies and 1 chocolate cookie both without replacement (`post_no_replace`) and with replacement (`post_replace`), filtering to bowls `0`, `1`, `2`, `67`, and `100`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-3
+#| echo: false
+learnr2::question(
+  "Now suppose each bowl 0 through 100 physically contains exactly 100 cookies (bowl vanilla and 100 - bowl chocolate). Replace the chunk to compute the uniform-prior posterior for 2 vanilla cookies and 1 chocolate cookie both without replacement (post_no_replace) and with replacement (post_replace), filtering to bowls 0, 1, 2, 67, and 100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-3-answer
+#| echo: true
+tibble(bowl = 0:100) |>
+  mutate(
+    like_no_replace = (bowl / 100) * pmax(bowl - 1, 0) / 99 * ((100 - bowl) / 98),
+    post_no_replace = like_no_replace / sum(like_no_replace),
+    like_replace = (bowl / 100)^2 * (1 - bowl / 100),
+    post_replace = like_replace / sum(like_replace)
+  ) |>
+  select(bowl, post_no_replace, post_replace) |>
+  filter(bowl %in% c(0, 1, 2, 67, 100))
+```
+
+###
+
+With only 3 cookies drawn out of 100, the peak at Bowl 67 barely budges (`0.0179` without replacement versus `0.0178` with replacement). Yet Bowl 1 drops from `0.0000119` to strictly `0` without replacement, since a bowl containing a single vanilla cookie can never yield two vanilla cookies unless the first is put back.
+
+### Exercise 4
+
+Keep the same two-thirds vanilla fraction, scale the draw up to 20 vanilla cookies and 10 chocolate cookies from a 100-cookie bowl, and summarize both posteriors (without replacement versus with replacement) by their MAP bowl, peak probability, posterior standard deviation, and count of bowls with strictly positive probability. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-4
+#| echo: false
+learnr2::question(
+  "Keep the same two-thirds vanilla fraction, scale the draw up to 20 vanilla cookies and 10 chocolate cookies from a 100-cookie bowl, and summarize both posteriors (without replacement versus with replacement) by their MAP bowl, peak probability, posterior standard deviation, and count of bowls with strictly positive probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-4-answer
+#| echo: true
+tibble(bowl = 0:100) |>
+  mutate(
+    Without_Replacement = choose(bowl, 20) * choose(100 - bowl, 10),
+    With_Replacement = (bowl / 100)^20 * (1 - bowl / 100)^10
+  ) |>
+  pivot_longer(-bowl, names_to = "sampling", values_to = "unnorm") |>
+  mutate(posterior = unnorm / sum(unnorm), .by = sampling) |>
+  summarize(
+    map_bowl = bowl[which.max(posterior)],
+    max_prob = max(posterior),
+    post_sd = sqrt(sum((bowl - sum(bowl * posterior))^2 * posterior)),
+    possible_bowls = sum(posterior > 0),
+    .by = sampling
+  )
+```
+
+###
+
+Sampling 30 of the 100 cookies without replacement eliminates every bowl below 20 and above 90, leaving just 71 possible bowls compared to 99 with replacement. Both models share the same MAP at Bowl 67, while depletion shrinks the posterior standard deviation from 8.27 down to 6.99 and raises the peak probability from 0.0474 to 0.0561.
+
+### Exercise 5
+
+Return now to replacement sampling and compare two priors across bowls `0` to `100`: a `Uniform` prior with equal probabilities and an informative `Triangle` prior whose unnormalized weights rise linearly from `0` at Bowl 0 to `50` at Bowl 50 and fall linearly back to `0` at Bowl 100. Display bowls `0`, `25`, `50`, `75`, and `100`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-5
+#| echo: false
+learnr2::question(
+  "Return now to replacement sampling and compare two priors across bowls 0 to 100: a Uniform prior with equal probabilities and an informative Triangle prior whose unnormalized weights rise linearly from 0 at Bowl 0 to 50 at Bowl 50 and fall linearly back to 0 at Bowl 100. Display bowls 0, 25, 50, 75, and 100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-5-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  Uniform = 1 / 101,
+  Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl))
+) |>
+  filter(bowl %in% c(0, 25, 50, 75, 100))
+```
+
+###
+
+The triangle weights sum to 2,500, assigning a prior probability of 0.02 at Bowl 50—more than twice the uniform prior's 0.00990—and 0 at Bowls 0 and 100. At Bowls 25 and 75, the two priors assign almost identical probabilities (`0.01` versus `0.00990`).
+
+### Exercise 6
+
+Update both the `Uniform` and `Triangle` priors after observing 2 vanilla cookies and 1 chocolate cookie (with replacement), and summarize each prior's posterior MAP bowl, peak probability, and posterior mean. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-6
+#| echo: false
+learnr2::question(
+  "Update both the Uniform and Triangle priors after observing 2 vanilla cookies and 1 chocolate cookie (with replacement), and summarize each prior's posterior MAP bowl, peak probability, and posterior mean. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-6-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  Uniform = 1 / 101,
+  Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+  likelihood = (bowl / 100)^2 * (1 - bowl / 100)
+) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood), .by = prior_type) |>
+  summarize(
+    map_bowl = bowl[which.max(posterior)],
+    max_prob = max(posterior),
+    post_mean = sum(bowl * posterior),
+    .by = prior_type
+  )
+```
+
+###
+
+With only 3 draws, the uniform prior peaks at Bowl 67 (`0.0178`), whereas the triangle prior's MAP stays pinned at Bowl 50 (`0.0240`). Three cookies shift the triangle posterior mean up from 50.0 to 56.0, yet are too weak to dislodge the sharp ridge at Bowl 50.
+
+### Exercise 7
+
+Quadruple the sample size to 8 vanilla cookies and 4 chocolate cookies (still two-thirds vanilla) and recompute the MAP bowl, peak probability, and posterior mean for both priors. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-7
+#| echo: false
+learnr2::question(
+  "Quadruple the sample size to 8 vanilla cookies and 4 chocolate cookies (still two-thirds vanilla) and recompute the MAP bowl, peak probability, and posterior mean for both priors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-7-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  Uniform = 1 / 101,
+  Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+  likelihood = (bowl / 100)^8 * (1 - bowl / 100)^4
+) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood), .by = prior_type) |>
+  summarize(
+    map_bowl = bowl[which.max(posterior)],
+    max_prob = max(posterior),
+    post_mean = sum(bowl * posterior),
+    .by = prior_type
+  )
+```
+
+###
+
+With 12 draws, the data finally pull the triangle prior's MAP off 50 up to Bowl 62, shrinking the MAP gap with the uniform prior (`67`) from 17 bowls down to 5. Both peak probabilities also climb above 0.031 as probability concentrates into a narrower range of bowls.
+
+### Exercise 8
+
+Increase the sequence to 20 vanilla cookies and 10 chocolate cookies, and report `map_bowl`, `max_prob`, `post_mean`, and `prob_majority_vanilla` (the total posterior probability on bowls strictly above `50`) for both priors. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-8
+#| echo: false
+learnr2::question(
+  "Increase the sequence to 20 vanilla cookies and 10 chocolate cookies, and report map_bowl, max_prob, post_mean, and prob_majority_vanilla (the total posterior probability on bowls strictly above 50) for both priors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-8-answer
+#| echo: true
+tibble(
+  bowl = 0:100,
+  Uniform = 1 / 101,
+  Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+  likelihood = (bowl / 100)^20 * (1 - bowl / 100)^10
+) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood), .by = prior_type) |>
+  summarize(
+    map_bowl = bowl[which.max(posterior)],
+    max_prob = max(posterior),
+    post_mean = sum(bowl * posterior),
+    prob_majority_vanilla = sum(posterior[bowl > 50]),
+    .by = prior_type
+  )
+```
+
+###
+
+At 30 draws, the two MAP estimates stand just 2 bowls apart (`67` versus `65`), with peak probabilities nearly matched at 0.0474 and 0.0478. Both priors now place about 95% probability (`0.960` and `0.945`) on the bowl holding more than 50% vanilla cookies.
+
+### Exercise 9
+
+Combine all three draw sequences—`"3 Draws (2V, 1C)"`, `"12 Draws (8V, 4C)"`, and `"30 Draws (20V, 10C)"`—into a single calculation across bowls `0` to `100`, and summarize `mean_uniform`, `mean_triangle`, and `mean_gap` (`mean_uniform - mean_triangle`) for each sequence. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-9
+#| echo: false
+learnr2::question(
+  "Combine all three draw sequences (\"3 Draws (2V, 1C)\", \"12 Draws (8V, 4C)\", and \"30 Draws (20V, 10C)\") into a single calculation across bowls 0 to 100, and summarize mean_uniform, mean_triangle, and mean_gap (mean_uniform - mean_triangle) for each sequence. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-9-answer
+#| echo: true
+expand_grid(
+  tibble(
+    sequence = c("3 Draws (2V, 1C)", "12 Draws (8V, 4C)", "30 Draws (20V, 10C)"),
+    v = c(2, 8, 20),
+    c = c(1, 4, 10)
+  ),
+  bowl = 0:100
+) |>
+  mutate(
+    sequence = fct_inorder(sequence),
+    like = (bowl / 100)^v * (1 - bowl / 100)^c,
+    tri_w = pmin(bowl, 100 - bowl),
+    post_uniform = like / sum(like),
+    post_triangle = (tri_w * like) / sum(tri_w * like),
+    .by = sequence
+  ) |>
+  summarize(
+    mean_uniform = sum(bowl * post_uniform),
+    mean_triangle = sum(bowl * post_triangle),
+    mean_gap = mean_uniform - mean_triangle,
+    .by = sequence
+  )
+```
+
+###
+
+The gap between the two posterior means shrinks steadily from 4.00 bowls after 3 draws to 3.15 after 12 draws and 1.84 after 30 draws. As more cookies are observed, both posterior means climb toward the `66.7`% sample proportion and the choice of prior matters less.
+
+### Exercise 10
+
+Reshape that combined grid into a tidy 606-row table with columns `sequence` (ordered from 3 to 12 to 30 draws), `bowl`, `prior_type` (`"Uniform"` and `"Triangle"`), and `posterior`, then print it to check its structure before plotting. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-10
+#| echo: false
+learnr2::question(
+  "Reshape that combined grid into a tidy 606-row table with columns sequence (ordered from 3 to 12 to 30 draws), bowl, prior_type (\"Uniform\" and \"Triangle\"), and posterior, then print it to check its structure before plotting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-10-answer
+#| echo: true
+expand_grid(
+  tibble(
+    sequence = c("3 Draws (2V, 1C)", "12 Draws (8V, 4C)", "30 Draws (20V, 10C)"),
+    v = c(2, 8, 20),
+    c = c(1, 4, 10)
+  ),
+  bowl = 0:100
+) |>
+  mutate(
+    sequence = fct_inorder(sequence),
+    Uniform = 1 / 101,
+    Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+    .by = sequence
+  ) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(
+    likelihood = (bowl / 100)^v * (1 - bowl / 100)^c,
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    .by = c(sequence, prior_type)
+  ) |>
+  select(sequence, bowl, prior_type, posterior)
+```
+
+###
+
+The 606 rows hold 101 bowls across 3 draw sequences and 2 priors, normalized separately within each `(sequence, prior_type)` pair. Even at Bowl 1 under 3 draws, the triangle posterior (`0.000000380`) is over 30 times smaller than the uniform posterior (`0.0000119`) because the triangle prior downweights extreme bowls.
+
+### Exercise 11
+
+Pipe that 606-row table into a line chart of `posterior` against `bowl`, colored by `prior_type` and faceted across `sequence`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-11
+#| echo: false
+learnr2::question(
+  "Pipe that 606-row table into a line chart of posterior against bowl, colored by prior_type and faceted across sequence. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-11-answer
+#| echo: true
+#| fig-alt: "Three-panel line chart of posterior probability across bowls 0 to 100 for 3 Draws (2V, 1C), 12 Draws (8V, 4C), and 30 Draws (20V, 10C), comparing Triangle and Uniform priors. In the 3-draw panel, the Triangle curve has a pointed peak at bowl 50 while the Uniform curve arches smoothly around bowl 67, and across the 12-draw and 30-draw panels both curves grow taller, narrower, and nearly overlap near bowl 67."
+expand_grid(
+  tibble(
+    sequence = c("3 Draws (2V, 1C)", "12 Draws (8V, 4C)", "30 Draws (20V, 10C)"),
+    v = c(2, 8, 20),
+    c = c(1, 4, 10)
+  ),
+  bowl = 0:100
+) |>
+  mutate(
+    sequence = fct_inorder(sequence),
+    Uniform = 1 / 101,
+    Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+    .by = sequence
+  ) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(
+    likelihood = (bowl / 100)^v * (1 - bowl / 100)^c,
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    .by = c(sequence, prior_type)
+  ) |>
+  ggplot(aes(x = bowl, y = posterior, color = prior_type)) +
+  geom_line() +
+  facet_wrap(~sequence)
+```
+
+###
+
+In the left panel (`3 Draws`), the triangle prior's sharp corner at Bowl 50 produces a visible kink that holds the peak at 50 while the uniform curve peaks smoothly at 67. By the right panel (`30 Draws`), the kink has almost vanished and the two curves sit nearly on top of each other.
+
+### Exercise 12
+
+Improve the faceted plot. Make the lines slightly thicker, add a dashed vertical reference line at `200 / 3` (the `66.7`% vanilla share in each sample), and add a title, human-readable axis and legend labels, a subtitle stating how additional cookie draws narrow the posteriors and bring the two priors into agreement near Bowl 67, and a caption naming the source. Give it a minimal theme. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-12
+#| echo: false
+learnr2::question(
+  "Improve the faceted plot. Make the lines slightly thicker, add a dashed vertical reference line at 200 / 3 (the 66.7% vanilla share in each sample), and add a title, human-readable axis and legend labels, a subtitle stating how additional cookie draws narrow the posteriors and bring the two priors into agreement near Bowl 67, and a caption naming the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: priors-and-sampling-in-101-bowls-12-answer
+#| echo: true
+#| fig-alt: "Three-panel line chart of posterior probability by bowl number across 3, 12, and 30 cookie draws with a dashed vertical line at 66.7%. Under 3 draws, the Triangle prior peaks at Bowl 50 while the Uniform prior peaks at Bowl 67, whereas by 30 draws both priors converge to tall, narrow curves centered just below the 66.7% sample line."
+expand_grid(
+  tibble(
+    sequence = c("3 Draws (2V, 1C)", "12 Draws (8V, 4C)", "30 Draws (20V, 10C)"),
+    v = c(2, 8, 20),
+    c = c(1, 4, 10)
+  ),
+  bowl = 0:100
+) |>
+  mutate(
+    sequence = fct_inorder(sequence),
+    Uniform = 1 / 101,
+    Triangle = pmin(bowl, 100 - bowl) / sum(pmin(bowl, 100 - bowl)),
+    .by = sequence
+  ) |>
+  pivot_longer(c(Uniform, Triangle), names_to = "prior_type", values_to = "prior") |>
+  mutate(
+    likelihood = (bowl / 100)^v * (1 - bowl / 100)^c,
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    .by = c(sequence, prior_type)
+  ) |>
+  ggplot(aes(x = bowl, y = posterior, color = prior_type)) +
+  geom_vline(xintercept = 200 / 3, linetype = "dashed", color = "gray50") +
+  geom_line(linewidth = 0.85) +
+  facet_wrap(~sequence) +
+  theme_minimal() +
+  labs(
+    title = "Uniform vs. Triangle Priors Across 101 Cookie Bowls",
+    subtitle = "More draws at a 2:1 vanilla ratio narrow both posteriors and pull them together near Bowl 67",
+    x = "Bowl Number (% Vanilla Cookies)",
+    y = "Posterior Probability",
+    color = "Prior",
+    caption = "Dashed line marks 66.7% observed vanilla cookies\nSource: Think Bayes (2nd ed.), Chapter 3, 101 Bowls problem"
+  )
+```
+
+###
+
+When data are scarce, reasonable priors can disagree sharply: 3 cookies leave the MAP at Bowl 50 under the triangle prior versus Bowl 67 under the uniform prior. When data accumulate, the likelihood dominates and analysts starting from different priors converge toward the same narrow range of proportions.
+
+## Summary
+
+This tutorial covered [Chapter 3: Distributions](https://allendowney.github.io/ThinkBayes2/chap03.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to represent discrete probability mass functions as tibbles, update distributions sequentially across cookie draws and dice rolls, find the maximum a posteriori estimate across 101 bowls, and compare uniform and informative priors as well as sampling with and without replacement.
+
+Representing discrete probability distributions as tables of hypotheses and probabilities makes it easy to perform sequential updates with multiple pieces of data, as in the cookie problem and the dice problem. Extending the cookie problem from two bowls to 101 bowls turns discrete hypothesis updates into proportion estimation and identifies the MAP, which is the quantity with the highest posterior probability.
+
+For classical Bayesian puzzles in the same spirit—including the chapter's closing question of whether Elvis Presley was an identical twin—see Chapter 1 of [*Bayesian Data Analysis*](https://sites.stat.columbia.edu/gelman/book/) by Andrew Gelman and coauthors. For a modern R treatment of discrete priors, sequential updating, and proportion models, read Chapter 2 of [*Bayes Rules! An Introduction to Applied Bayesian Modeling*](https://www.bayesrulesbook.com/) by Alicia A. Johnson, Miles Q. Ott, and Mine Dogucu.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two finished plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two finished plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/distributions/blob/main/analysis.qmd
+```
+
+###
+
+In the chapter's Elvis Presley puzzle from *Bayesian Data Analysis*, about `1/3` of twins born in 1935 were identical and `2/3` were fraternal, and Elvis's twin was a brother (`1` likelihood if identical versus `0.5` if fraternal). Updating `c(1/3, 2/3) * c(1, 0.5)` gives `1/3` and `1/3` before normalization, raising the posterior probability that Elvis was an identical twin to exactly 0.50.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/distributions/
+```
+
+###
+
+Moving from 2 cookie bowls to 101 bowls bridged discrete urn problems and continuous parameter estimation. The next step in Bayesian modeling replaces manual multiplication across single draws with probability distributions for full counts of successes and failures.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "distributions")
+```

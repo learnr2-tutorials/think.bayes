@@ -1,0 +1,1276 @@
+---
+title: "Poisson Processes"
+subtitle: "Estimating soccer goal-scoring rates with gamma-Poisson updates and predicting a World Cup rematch."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 8
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 8: Poisson Processes](https://allendowney.github.io/ThinkBayes2/chap08.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to model random arrivals with Poisson counts and exponential waiting times, update a gamma prior for team goal-scoring rates, compute a probability of superiority, and predict rematch outcomes with a posterior predictive mixture. The book's code is in Python. These tutorials do the same analyses in R.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `poisson-processes`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Poisson Processes"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named poisson-processes. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Poisson Processes\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+A [Poisson process](https://en.wikipedia.org/wiki/Poisson_point_process) is a mathematical model used to describe events that occur at random intervals, such as goals in a soccer match. In the 2018 FIFA World Cup final, France defeated Croatia `4` goals to `2`, raising two distinct Bayesian questions: how confident should we be that France is the better team, and what is the chance France would win a rematch?
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+```
+
+###
+
+To model soccer scoring, we assume each team against an opponent has an unknown goal-scoring rate $\lambda$ (measured in goals per game), that a goal is equally likely in any minute of a 90-minute match with probability $\lambda / 90$, and that a team never scores twice in the same minute. As statistician George Box observed, all models are wrong, but some are useful, and under these simplifications the number of goals in a match follows a Poisson distribution.
+
+## Estimating goal-scoring rates
+
+If the number of goals in a match follows a [Poisson distribution](https://en.wikipedia.org/wiki/Poisson_distribution) with rate $\lambda$, the probability of scoring $k$ goals is $\lambda^k \exp(-\lambda) / k!$ for any non-negative integer $k$. Starting from historical World Cup scoring averages, we can build a prior distribution for $\lambda$ and update it with the goals France and Croatia scored in the 2018 final.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that builds a tibble for `goals = 0:9` at a goal-scoring rate of $\lambda = 1.4$ goals per game. Compute `binom_prob` (the binomial probability across `90` independent one-minute trials with per-minute scoring probability `1.4 / 90`), `poisson_prob` (the exact Poisson probability with rate `1.4`), and `diff` (their absolute difference), rounding all three probability columns to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that builds a tibble for goals = 0:9 at a goal-scoring rate of lambda = 1.4 goals per game. Compute binom_prob (the binomial probability across 90 independent one-minute trials with per-minute scoring probability 1.4 / 90), poisson_prob (the exact Poisson probability with rate 1.4), and diff (their absolute difference), rounding all three probability columns to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-1-answer
+#| echo: true
+tibble(goals = 0:9) |>
+  mutate(
+    binom_prob = round(dbinom(goals, size = 90, prob = 1.4 / 90), 4),
+    poisson_prob = round(dpois(goals, lambda = 1.4), 4),
+    diff = round(abs(binom_prob - poisson_prob), 4)
+  )
+```
+
+###
+
+Across all ten counts, the 90-minute binomial approximation and the exact Poisson distribution agree to within `0.0027`. At an average rate of `1.4` goals per game, the probability of scoring `4` goals in a match is `0.0395` (about 4%), while outcomes above `7` goals are negligible (`0.0001` or less).
+
+### Exercise 2
+
+Replace the code in that chunk so that it evaluates the Poisson distribution with $\lambda = 1.4$ across `goals = 0:20` and summarizes `total_prob` (sum of probabilities), `mean_goals` (expected value), `var_goals` (variance), `prob_le_2` (probability of scoring `0`, `1`, or `2` goals), and `prob_ge_4` (probability of scoring `4` or more goals), rounding all five columns to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it evaluates the Poisson distribution with lambda = 1.4 across goals = 0:20 and summarizes total_prob (sum of probabilities), mean_goals (expected value), var_goals (variance), prob_le_2 (probability of scoring 0, 1, or 2 goals), and prob_ge_4 (probability of scoring 4 or more goals), rounding all five columns to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-2-answer
+#| echo: true
+tibble(goals = 0:20, prob = dpois(goals, lambda = 1.4)) |>
+  summarize(
+    total_prob = round(sum(prob), 4),
+    mean_goals = round(sum(goals * prob), 4),
+    var_goals = round(sum((goals - sum(goals * prob))^2 * prob), 4),
+    prob_le_2 = round(sum(prob[goals <= 2]), 4),
+    prob_ge_4 = round(sum(prob[goals >= 4]), 4)
+  )
+```
+
+###
+
+A defining property of the Poisson distribution is that its mean and variance both equal $\lambda$, here `1.4`. The most likely outcomes (`0`, `1`, and `2` goals) account for `83.35%` (`0.8335`) of matches, whereas scoring `4` or more goals happens only `5.37%` of the time.
+
+### Exercise 3
+
+Under a Poisson process with constant goal-scoring rate $\lambda$, the waiting time $t$ (measured in games) between consecutive goals follows an [exponential distribution](https://en.wikipedia.org/wiki/Exponential_distribution) with probability density $\lambda \exp(-\lambda t)$ and survival probability $P(T > t) = \exp(-\lambda t)$. Replace the code in that chunk so that, for `t_games = c(0, 0.25, 0.5, 1, 2, 3)` at $\lambda = 1.4$, it computes `minutes` (`t_games * 90`), the exponential `density`, and `prob_wait_longer` (the probability of waiting longer than `t_games` for the next goal), rounding `density` and `prob_wait_longer` to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-3
+#| echo: false
+learnr2::question(
+  "Under a Poisson process with constant goal-scoring rate lambda, the waiting time t (measured in games) between consecutive goals follows an exponential distribution with probability density lambda * exp(-lambda * t) and survival probability P(T > t) = exp(-lambda * t). Replace the code in that chunk so that, for t_games = c(0, 0.25, 0.5, 1, 2, 3) at lambda = 1.4, it computes minutes (t_games * 90), the exponential density, and prob_wait_longer (the probability of waiting longer than t_games for the next goal), rounding density and prob_wait_longer to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-3-answer
+#| echo: true
+tibble(t_games = c(0, 0.25, 0.5, 1, 2, 3)) |>
+  mutate(
+    minutes = t_games * 90,
+    density = round(dexp(t_games, rate = 1.4), 4),
+    prob_wait_longer = round(1 - pexp(t_games, rate = 1.4), 4)
+  )
+```
+
+###
+
+It is counterintuitive, yet true, that the exponential density peaks immediately at `t_games = 0` (`1.4`) and declines steadily for longer intervals. At a rate of `1.4` goals per game, a team has a `24.66%` (`0.2466`) chance of going an entire 90-minute match without scoring, which matches the `0.2466` zero-goal Poisson probability, and only a `6.08%` chance of going two full matches without a goal.
+
+### Exercise 4
+
+Across previous FIFA World Cups, each team scores about `1.4` goals per game on average. Because $\lambda$ is continuous and non-negative, the chapter models prior beliefs about $\lambda$ with a [gamma distribution](https://en.wikipedia.org/wiki/Gamma_distribution) having shape `1.4` and rate `1`, evaluated on `101` equally spaced grid values from `0` to `10` and normalized to sum to `1`. Replace the code in that chunk to build this discrete prior on `lam = seq(0, 10, length.out = 101)` and summarize `n_grid`, `total_prior`, `prior_mean` (3 decimals), `prob_lt_2` ($P(\lambda < 2)$, 3 decimals), and `prob_gt_6` ($P(\lambda > 6)$, 4 decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-4
+#| echo: false
+learnr2::question(
+  "Across previous FIFA World Cups, each team scores about 1.4 goals per game on average. Because lambda is continuous and non-negative, the chapter models prior beliefs about lambda with a gamma distribution having shape 1.4 and rate 1, evaluated on 101 equally spaced grid values from 0 to 10 and normalized to sum to 1. Replace the code in that chunk to build this discrete prior on lam = seq(0, 10, length.out = 101) and summarize n_grid, total_prior, prior_mean (3 decimals), prob_lt_2 (P(lambda < 2), 3 decimals), and prob_gt_6 (P(lambda > 6), 4 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-4-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    dens = dgamma(lam, shape = 1.4, rate = 1),
+    prior = dens / sum(dens)
+  ) |>
+  summarize(
+    n_grid = n(),
+    total_prior = sum(prior),
+    prior_mean = round(sum(lam * prior), 3),
+    prob_lt_2 = round(sum(prior[lam < 2]), 3),
+    prob_gt_6 = round(sum(prior[lam > 6]), 4)
+  )
+```
+
+###
+
+Probability densities are not probabilities on their own, yet normalizing them across an evenly spaced grid produces a clean discrete approximation with `prior_mean = 1.414` (within `0.014` of the continuous gamma mean `1.4`). This prior encodes background soccer knowledge: `75.3%` of the probability sits below `2` goals per game, and only `0.57%` (`0.0057`) exceeds `6`.
+
+### Exercise 5
+
+France scored `4` goals in the 2018 World Cup final. Replace the code in that chunk so that it updates the 101-point gamma prior with the Poisson likelihood of scoring `4` goals at each `lam`, normalizes the posterior, and summarizes `prior_mean` (2 decimals), `post_mean` (2 decimals), `map_lam` (the grid value with the highest posterior probability), and the 90% credible interval bounds `ci_05` and `ci_95` (the first grid values where the cumulative posterior reaches `0.05` and `0.95`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-5
+#| echo: false
+learnr2::question(
+  "France scored 4 goals in the 2018 World Cup final. Replace the code in that chunk so that it updates the 101-point gamma prior with the Poisson likelihood of scoring 4 goals at each lam, normalizes the posterior, and summarizes prior_mean (2 decimals), post_mean (2 decimals), map_lam (the grid value with the highest posterior probability), and the 90% credible interval bounds ci_05 and ci_95 (the first grid values where the cumulative posterior reaches 0.05 and 0.95). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-5-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    likelihood = dpois(4, lambda = lam),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  ) |>
+  summarize(
+    prior_mean = round(sum(lam * prior), 2),
+    post_mean = round(sum(lam * posterior), 2),
+    map_lam = lam[which.max(posterior)],
+    ci_05 = lam[which(cumsum(posterior) >= 0.05)[1]],
+    ci_95 = lam[which(cumsum(posterior) >= 0.95)[1]]
+  )
+```
+
+###
+
+Seeing `4` goals makes higher values of $\lambda$ more plausible and shifts France's distribution rightward from a prior mean of `1.41` to a posterior mean of `2.70`, with a mode at `2.2` and a 90% credible interval spanning `1.1` to `4.8` goals per game.
+
+### Exercise 6
+
+Croatia scored `2` goals in the same final. Replace the code in that chunk so that it updates the 101-point gamma prior separately for `team = c("France", "Croatia")` with `goals_scored = c(4, 2)` (using **[tidyr](https://tidyr.tidyverse.org/)** and **[dplyr](https://dplyr.tidyverse.org/)**), and summarizes each team's `goals_scored`, `post_mean` (2 decimals), `post_sd` (posterior standard deviation, 2 decimals), `map_lam`, `ci_05`, and `ci_95`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-6
+#| echo: false
+learnr2::question(
+  "Croatia scored 2 goals in the same final. Replace the code in that chunk so that it updates the 101-point gamma prior separately for team = c(\"France\", \"Croatia\") with goals_scored = c(4, 2) (using tidyr and dplyr), and summarizes each team's goals_scored, post_mean (2 decimals), post_sd (posterior standard deviation, 2 decimals), map_lam, ci_05, and ci_95. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-6-answer
+#| echo: true
+expand_grid(
+  tibble(team = c("France", "Croatia"), goals_scored = c(4, 2)),
+  lam = seq(0, 10, length.out = 101)
+) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    likelihood = dpois(goals_scored, lambda = lam),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    .by = team
+  ) |>
+  summarize(
+    goals_scored = first(goals_scored),
+    post_mean = round(sum(lam * posterior), 2),
+    post_sd = round(sqrt(sum((lam - sum(lam * posterior))^2 * posterior)), 2),
+    map_lam = lam[which.max(posterior)],
+    ci_05 = lam[which(cumsum(posterior) >= 0.05)[1]],
+    ci_95 = lam[which(cumsum(posterior) >= 0.95)[1]],
+    .by = team
+  )
+```
+
+###
+
+After Croatia scores `2` goals, its posterior mean is `1.70`, near the midpoint of the `1.4` prior mean and the `2` observed goals, while France's `4` goals pull its posterior mean to `2.70`. This shrinkage is typical of a Bayesian update: the posterior sits between the prior and the data, and the two 90% intervals (`1.1` to `4.8` vs. `0.5` to `3.4`) still overlap substantially after just one game.
+
+### Exercise 7
+
+A gamma prior with shape $\alpha$ and rate $\beta$ is mathematically *conjugate* to a Poisson likelihood: after observing $k$ goals in $1$ match, the exact continuous posterior is a gamma distribution with shape $\alpha + k$ and rate $\beta + 1$ (so mean $(\alpha + k) / (\beta + 1)$). Replace the code in that chunk to compare the 101-point grid against the exact continuous gamma posterior (`shape = 1.4 + k`, `rate = 2`) for France (`k = 4`) and Croatia (`k = 2`), printing `team`, `grid_mean` (3 decimals), `exact_mean`, `grid_05`, `exact_05` (5th percentile, 2 decimals), `grid_95`, and `exact_95` (95th percentile, 2 decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-7
+#| echo: false
+learnr2::question(
+  "A gamma prior with shape alpha and rate beta is mathematically conjugate to a Poisson likelihood: after observing k goals in 1 match, the exact continuous posterior is a gamma distribution with shape alpha + k and rate beta + 1 (so mean (alpha + k) / (beta + 1)). Replace the code in that chunk to compare the 101-point grid against the exact continuous gamma posterior (shape = 1.4 + k, rate = 2) for France (k = 4) and Croatia (k = 2), printing team, grid_mean (3 decimals), exact_mean, grid_05, exact_05 (5th percentile, 2 decimals), grid_95, and exact_95 (95th percentile, 2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-7-answer
+#| echo: true
+expand_grid(
+  tibble(team = c("France", "Croatia"), k = c(4, 2)),
+  lam = seq(0, 10, length.out = 101)
+) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    post = (prior * dpois(k, lambda = lam)) / sum(prior * dpois(k, lambda = lam)),
+    .by = team
+  ) |>
+  summarize(
+    grid_mean = round(sum(lam * post), 3),
+    exact_mean = (1.4 + first(k)) / 2,
+    grid_05 = lam[which(cumsum(post) >= 0.05)[1]],
+    exact_05 = round(qgamma(0.05, shape = 1.4 + first(k), rate = 2), 2),
+    grid_95 = lam[which(cumsum(post) >= 0.95)[1]],
+    exact_95 = round(qgamma(0.95, shape = 1.4 + first(k), rate = 2), 2),
+    .by = team
+  )
+```
+
+###
+
+The 101-point grid matches the exact conjugate posterior means (`2.7` and `1.7`) to three decimal places and tracks the exact 90% quantile bounds (`1.11` to `4.85` for France, `0.51` to `3.44` for Croatia) within the `0.1` grid step.
+
+### Exercise 8
+
+We can also update $\lambda$ mid-match using exponential inter-arrival times between goals. In the 2014 World Cup semifinal against Brazil, Germany scored after `11` minutes (`11 / 90` of a game) and again `12` minutes later at the `23`-minute mark (`12 / 90` of a game). Replace the code in that chunk so that, starting from the same 101-point gamma prior, it updates sequentially with the exponential density for `11 / 90` games and then `12 / 90` games, also computes a single Poisson count update for `2` goals in `23 / 90` games (expected goals `lam * 23 / 90`), and summarizes `prior_mean`, `mean_after_1`, `mean_after_2`, `mean_pois_23` (all rounded to 2 decimals), and `max_abs_diff` (the maximum absolute difference between the two-step exponential posterior and the Poisson posterior). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-8
+#| echo: false
+learnr2::question(
+  "We can also update lambda mid-match using exponential inter-arrival times between goals. In the 2014 World Cup semifinal against Brazil, Germany scored after 11 minutes (11 / 90 of a game) and again 12 minutes later at the 23-minute mark (12 / 90 of a game). Replace the code in that chunk so that, starting from the same 101-point gamma prior, it updates sequentially with the exponential density for 11 / 90 games and then 12 / 90 games, also computes a single Poisson count update for 2 goals in 23 / 90 games (expected goals lam * 23 / 90), and summarizes prior_mean, mean_after_1, mean_after_2, mean_pois_23 (all rounded to 2 decimals), and max_abs_diff (the maximum absolute difference between the two-step exponential posterior and the Poisson posterior). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-8-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    post_goal_1 = (prior * dexp(11 / 90, rate = lam)) / sum(prior * dexp(11 / 90, rate = lam)),
+    post_goal_2 = (post_goal_1 * dexp(12 / 90, rate = lam)) / sum(post_goal_1 * dexp(12 / 90, rate = lam)),
+    post_pois_23 = (prior * dpois(2, lambda = lam * 23 / 90)) / sum(prior * dpois(2, lambda = lam * 23 / 90))
+  ) |>
+  summarize(
+    prior_mean = round(sum(lam * prior), 2),
+    mean_after_1 = round(sum(lam * post_goal_1), 2),
+    mean_after_2 = round(sum(lam * post_goal_2), 2),
+    mean_pois_23 = round(sum(lam * post_pois_23), 2),
+    max_abs_diff = max(abs(post_goal_2 - post_pois_23))
+  )
+```
+
+###
+
+Germany's expected goal-scoring rate jumps from `1.41` before kickoff to `2.14` after the 11th-minute goal and `2.70` at the 23rd-minute goal. Multiplying the two exponential densities $\lambda \exp(-11\lambda/90)$ and $\lambda \exp(-12\lambda/90)$ yields $\lambda^2 \exp(-23\lambda/90)$, which is proportional in $\lambda$ to the Poisson likelihood of `2` goals in `23 / 90` games (`max_abs_diff` is machine zero, `1.39e-17`).
+
+### Exercise 9
+
+Returning to the 2018 World Cup final, prepare a tidy table holding three normalized curves over `lam = seq(0, 10, length.out = 101)` labeled `"Prior"`, `"Croatia (2 goals)"`, and `"France (4 goals)"`, with columns `lam`, `distribution`, and `prob`. Summarize each `distribution` by `mean_lam` (2 decimals), `prob_above_2` ($P(\lambda > 2)$, 3 decimals), and `prob_above_3` ($P(\lambda > 3)$, 3 decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-9
+#| echo: false
+learnr2::question(
+  "Returning to the 2018 World Cup final, prepare a tidy table holding three normalized curves over lam = seq(0, 10, length.out = 101) labeled \"Prior\", \"Croatia (2 goals)\", and \"France (4 goals)\", with columns lam, distribution, and prob. Summarize each distribution by mean_lam (2 decimals), prob_above_2 (P(lambda > 2), 3 decimals), and prob_above_3 (P(lambda > 3), 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-9-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    Prior = dgamma(lam, shape = 1.4, rate = 1),
+    Prior = Prior / sum(Prior),
+    `Croatia (2 goals)` = (Prior * dpois(2, lambda = lam)) / sum(Prior * dpois(2, lambda = lam)),
+    `France (4 goals)` = (Prior * dpois(4, lambda = lam)) / sum(Prior * dpois(4, lambda = lam))
+  ) |>
+  pivot_longer(-lam, names_to = "distribution", values_to = "prob") |>
+  summarize(
+    mean_lam = round(sum(lam * prob), 2),
+    prob_above_2 = round(sum(prob[lam > 2]), 3),
+    prob_above_3 = round(sum(prob[lam > 3]), 3),
+    .by = distribution
+  )
+```
+
+###
+
+Before the match, only `22.7%` (`0.227`) of the prior sits above `2` goals per game. After the final, that probability rises modestly to `29.6%` for Croatia and jumps to `67.9%` for France, with a full one-third (`0.333`) of France's posterior above `3` goals per game.
+
+### Exercise 10
+
+Replace the summary step at the end of that pipeline with a **[ggplot2](https://ggplot2.tidyverse.org/)** line plot of `prob` on the y-axis against `lam` on the x-axis, colored by `distribution`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-goal-scoring-rates-10
+#| echo: false
+learnr2::question(
+  "Replace the summary step at the end of that pipeline with a ggplot2 line plot of prob on the y-axis against lam on the x-axis, colored by distribution. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-10-answer
+#| echo: true
+#| fig-alt: "Line chart comparing three normalized grid probability distributions across goal-scoring rates from 0 to 10 goals per game. The Prior peaks sharply near 0.4 goals per game, Croatia (2 goals) peaks higher near 1.2 goals per game, and France (4 goals) shifts rightward with a broader peak near 2.2 goals per game."
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    Prior = dgamma(lam, shape = 1.4, rate = 1),
+    Prior = Prior / sum(Prior),
+    `Croatia (2 goals)` = (Prior * dpois(2, lambda = lam)) / sum(Prior * dpois(2, lambda = lam)),
+    `France (4 goals)` = (Prior * dpois(4, lambda = lam)) / sum(Prior * dpois(4, lambda = lam))
+  ) |>
+  pivot_longer(-lam, names_to = "distribution", values_to = "prob") |>
+  ggplot(aes(x = lam, y = prob, color = distribution)) +
+  geom_line()
+```
+
+###
+
+Both posteriors vanish at `lam = 0` because a team with a zero goal-scoring rate can never score `2` or `4` goals. Croatia's curve narrows and peaks higher (`0.043` at `lam = 1.2`) than France's broader curve (`0.035` at `lam = 2.2`), reflecting the Poisson property that variance grows with the rate $\lambda$.
+
+### Exercise 11
+
+Improve the distribution plot. Order `distribution` so the legend reads `"Prior"`, `"Croatia (2 goals)"`, and `"France (4 goals)"`, draw `"Prior"` with a dashed line and the two posteriors with solid lines, format the y-axis as percentages with **[scales](https://scales.r-lib.org/)**, drop the legend title, apply `theme_minimal()`, and add a title, human-readable axis labels, a subtitle stating how the 4-to-2 score shifts the prior mean, and a caption naming the grid and data source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: estimating-goal-scoring-rates-11
+#| echo: false
+learnr2::question(
+  "Improve the distribution plot. Order distribution so the legend reads \"Prior\", \"Croatia (2 goals)\", and \"France (4 goals)\", draw \"Prior\" with a dashed line and the two posteriors with solid lines, format the y-axis as percentages with scales, drop the legend title, apply theme_minimal(), and add a title, human-readable axis labels, a subtitle stating how the 4-to-2 score shifts the prior mean, and a caption naming the grid and data source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: estimating-goal-scoring-rates-11-answer
+#| echo: true
+#| fig-alt: "Polished line chart comparing the dashed Gamma(1.4, 1) prior against the solid posterior goal-scoring rate distributions for Croatia (2 goals) and France (4 goals) across 0 to 10 goals per game, with y-axis grid probabilities formatted as percentages. Croatia shifts slightly right to a mean of 1.70 and France shifts further right to a mean of 2.70, with substantial overlap between 1 and 3.5 goals per game."
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    Prior = dgamma(lam, shape = 1.4, rate = 1),
+    Prior = Prior / sum(Prior),
+    `Croatia (2 goals)` = (Prior * dpois(2, lambda = lam)) / sum(Prior * dpois(2, lambda = lam)),
+    `France (4 goals)` = (Prior * dpois(4, lambda = lam)) / sum(Prior * dpois(4, lambda = lam))
+  ) |>
+  pivot_longer(-lam, names_to = "distribution", values_to = "prob") |>
+  mutate(
+    distribution = factor(
+      distribution,
+      levels = c("Prior", "Croatia (2 goals)", "France (4 goals)")
+    )
+  ) |>
+  ggplot(aes(x = lam, y = prob, color = distribution, linetype = distribution)) +
+  geom_line(linewidth = 0.9) +
+  scale_linetype_manual(values = c("dashed", "solid", "solid")) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Prior and Posterior Goal-Scoring Rates in the 2018 World Cup Final",
+    subtitle = "Scoring 4 and 2 goals pulls the 1.41 prior mean up to 2.70 for France and 1.70 for Croatia",
+    x = "Goal-Scoring Rate (goals per game)",
+    y = "Grid Probability",
+    color = NULL,
+    linetype = NULL,
+    caption = "101-point discrete grid from 0 to 10 goals per game with a Gamma(1.4, 1) prior\nSource: 2018 FIFA World Cup Final (France 4, Croatia 2)"
+  )
+```
+
+###
+
+Even though France scored twice as many goals as Croatia in the final, the visual overlap between the two solid curves from `lam = 1.0` to `lam = 3.5` shows why a single 90-minute match cannot prove with near-certainty which team has the higher underlying rate.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add World Cup goal-scoring rate posteriors plot
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: estimating-goal-scoring-rates-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add World Cup goal-scoring rate posteriors plot In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+c4a91e2 (HEAD -> main, origin/main) Add World Cup goal-scoring rate posteriors plot
+7b20f18 Initial commit
+```
+
+###
+
+Having a posterior distribution for each team's goal-scoring rate $\lambda$ lets us answer two different questions: whether France's latent rate exceeds Croatia's, and how many goals each team will score if they play again.
+
+## Superiority and predicting a rematch
+
+In our Poisson model, being the "better" team means having a higher goal-scoring rate $\lambda$ against the opponent. Winning a *rematch*, however, requires scoring more goals in a single future game, which combines uncertainty about $\lambda$ with random game-to-game Poisson variation.
+
+### Exercise 1
+
+Start a new chunk in `analysis.qmd` that computes the 101-point posterior distributions for France (`4` goals) and Croatia (`2` goals) on `lam = seq(0, 10, length.out = 101)`, forms all `10,201` pairs `(lam_france, lam_croatia)` assuming independent posteriors, and summarizes `prob_france_better` ($P(\lambda_{\text{France}} > \lambda_{\text{Croatia}})$), `prob_croatia_better` ($P(\lambda_{\text{France}} < \lambda_{\text{Croatia}})$), and `prob_equal` ($P(\lambda_{\text{France}} = \lambda_{\text{Croatia}})$), rounded to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that computes the 101-point posterior distributions for France (4 goals) and Croatia (2 goals) on lam = seq(0, 10, length.out = 101), forms all 10,201 pairs (lam_france, lam_croatia) assuming independent posteriors, and summarizes prob_france_better (P(lambda_France > lambda_Croatia)), prob_croatia_better (P(lambda_France < lambda_Croatia)), and prob_equal (P(lambda_France = lambda_Croatia)), rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-1-answer
+#| echo: true
+rates <- tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_france = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    p_croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  )
+
+expand_grid(
+  rates |> select(lam_france = lam, p_france),
+  rates |> select(lam_croatia = lam, p_croatia)
+) |>
+  mutate(p_joint = p_france * p_croatia) |>
+  summarize(
+    prob_france_better = round(sum(p_joint[lam_france > lam_croatia]), 4),
+    prob_croatia_better = round(sum(p_joint[lam_france < lam_croatia]), 4),
+    prob_equal = round(sum(p_joint[lam_france == lam_croatia]), 4)
+  )
+```
+
+###
+
+The *probability of superiority* is `0.7499` (almost exactly 75%): on the basis of one 4-to-2 victory, we have moderate confidence — three-to-one odds, not certainty — that France is truly the stronger team. Notice that `prob_equal = 0.0228` is purely an artifact of rounding continuous rates onto a 101-point grid.
+
+### Exercise 2
+
+Check that grid probability of superiority against continuous simulation from the exact conjugate gamma posteriors (`shape = 5.4, rate = 2` for France and `shape = 3.4, rate = 2` for Croatia), where exact ties have probability zero. Replace the code in that chunk so that it starts with `set.seed(1)`, draws `100,000` values of `lam_france` and `lam_croatia`, and summarizes `prob_france_better` (4 decimals), `mean_diff` (mean of `lam_france - lam_croatia`, 3 decimals), and the 90% credible interval `ci_05` and `ci_95` for `lam_france - lam_croatia` (3 decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-2
+#| echo: false
+learnr2::question(
+  "Check that grid probability of superiority against continuous simulation from the exact conjugate gamma posteriors (shape = 5.4, rate = 2 for France and shape = 3.4, rate = 2 for Croatia), where exact ties have probability zero. Replace the code in that chunk so that it starts with set.seed(1), draws 100,000 values of lam_france and lam_croatia, and summarizes prob_france_better (4 decimals), mean_diff (mean of lam_france - lam_croatia, 3 decimals), and the 90% credible interval ci_05 and ci_95 for lam_france - lam_croatia (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-2-answer
+#| echo: true
+set.seed(1)
+
+tibble(
+  lam_france = rgamma(100000, shape = 1.4 + 4, rate = 2),
+  lam_croatia = rgamma(100000, shape = 1.4 + 2, rate = 2),
+  diff = lam_france - lam_croatia
+) |>
+  summarize(
+    prob_france_better = round(mean(lam_france > lam_croatia), 4),
+    mean_diff = round(mean(diff), 3),
+    ci_05 = round(quantile(diff, 0.05), 3),
+    ci_95 = round(quantile(diff, 0.95), 3)
+  )
+```
+
+###
+
+Splitting the grid's `0.0228` tie mass roughly in half brings the continuous probability of superiority to `0.7611` (`76.1%`), which matches `0.7499 + 0.0228 / 2 = 0.7613`. Although France's expected edge is `1.001` goals per game, the 90% credible interval for $\lambda_{\text{France}} - \lambda_{\text{Croatia}}$ runs from `-1.360` to `3.494`.
+
+### Exercise 3
+
+To predict the score of a rematch, we build a *posterior predictive distribution* by mixing the Poisson goal distributions across every candidate $\lambda$. First inspect how sensitive the Poisson goal distribution (`goals = 0:9`, normalized within each `lam`) is to four candidate rates from the chapter, `lam = c(1, 2, 3, 4)`: replace the code in that chunk to summarize `prob_0` (probability of `0` goals), `prob_1_to_2` (probability of `1` or `2` goals), and `prob_4_plus` (probability of `4` or more goals) for each `lam`, rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-3
+#| echo: false
+learnr2::question(
+  "To predict the score of a rematch, we build a posterior predictive distribution by mixing the Poisson goal distributions across every candidate lambda. First inspect how sensitive the Poisson goal distribution (goals = 0:9, normalized within each lam) is to four candidate rates from the chapter, lam = c(1, 2, 3, 4): replace the code in that chunk to summarize prob_0 (probability of 0 goals), prob_1_to_2 (probability of 1 or 2 goals), and prob_4_plus (probability of 4 or more goals) for each lam, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-3-answer
+#| echo: true
+expand_grid(lam = c(1, 2, 3, 4), goals = 0:9) |>
+  mutate(prob = dpois(goals, lambda = lam)) |>
+  mutate(prob = prob / sum(prob), .by = lam) |>
+  summarize(
+    prob_0 = round(prob[goals == 0], 3),
+    prob_1_to_2 = round(sum(prob[goals %in% 1:2]), 3),
+    prob_4_plus = round(sum(prob[goals >= 4]), 3),
+    .by = lam
+  )
+```
+
+###
+
+If we knew $\lambda$ with certainty, predicting goals would require just one row of this table: as $\lambda$ increases from `1` to `4`, the chance of being shut out (`prob_0`) drops from `36.8%` to `1.8%` while the chance of scoring `4` or more jumps from `1.9%` to `56.3%`. Because we do not know $\lambda$, our prediction must average all of these Poisson distributions weighted by the posterior probabilities of $\lambda$.
+
+### Exercise 4
+
+Replace the code in that chunk to compute France's posterior predictive distribution over `goals = 0:9`: for each grid rate `lam` in `seq(0, 10, length.out = 101)`, normalize the Poisson probabilities across `0:9` and take their posterior-weighted sum `pred_mixture`. Alongside `pred_mixture`, compute `plug_in` (a single normalized Poisson distribution over `0:9` that plugs in France's posterior mean `lambda = 2.7` as if it were known without uncertainty), rounding both columns to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-4
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to compute France's posterior predictive distribution over goals = 0:9: for each grid rate lam in seq(0, 10, length.out = 101), normalize the Poisson probabilities across 0:9 and take their posterior-weighted sum pred_mixture. Alongside pred_mixture, compute plug_in (a single normalized Poisson distribution over 0:9 that plugs in France's posterior mean lambda = 2.7 as if it were known without uncertainty), rounding both columns to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-4-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_france = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam))
+  ) |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = lam) |>
+  summarize(pred_mixture = sum(p_france * pmf_k), .by = goals) |>
+  mutate(
+    plug_in = dpois(goals, lambda = 2.7) / sum(dpois(goals, lambda = 2.7)),
+    pred_mixture = round(pred_mixture, 4),
+    plug_in = round(plug_in, 4)
+  )
+```
+
+###
+
+Compared with the naive `plug_in` curve, `pred_mixture` puts lower probability on middle outcomes like `2` goals (`0.2155` vs. `0.2450`) and `3` goals (`0.1778` vs. `0.2205`), and substantially more mass in both tails (`0.1120` vs. `0.0672` at `0` goals, and `0.0456` vs. `0.0362` at `6` goals).
+
+### Exercise 5
+
+Quantify how much extra spread comes from not knowing $\lambda$. Replace the code in that chunk so that it reshapes `pred_mixture` (`"Mixture"`) and `plug_in` (`"Plug-in Poisson(2.7)"`) into a tidy comparison and summarizes each model's `mean_goals`, `var_goals` (variance), `prob_0` (probability of `0` goals), and `prob_6_plus` (probability of `6` or more goals), all rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-5
+#| echo: false
+learnr2::question(
+  "Quantify how much extra spread comes from not knowing lambda. Replace the code in that chunk so that it reshapes pred_mixture (\"Mixture\") and plug_in (\"Plug-in Poisson(2.7)\") into a tidy comparison and summarizes each model's mean_goals, var_goals (variance), prob_0 (probability of 0 goals), and prob_6_plus (probability of 6 or more goals), all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-5-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_france = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam))
+  ) |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = lam) |>
+  summarize(Mixture = sum(p_france * pmf_k), .by = goals) |>
+  mutate(
+    `Plug-in Poisson(2.7)` = dpois(goals, lambda = 2.7) / sum(dpois(goals, lambda = 2.7))
+  ) |>
+  pivot_longer(-goals, names_to = "model", values_to = "prob") |>
+  summarize(
+    mean_goals = round(sum(goals * prob), 3),
+    var_goals = round(sum((goals - sum(goals * prob))^2 * prob), 3),
+    prob_0 = round(prob[goals == 0], 3),
+    prob_6_plus = round(sum(prob[goals >= 6]), 3),
+    .by = model
+  )
+```
+
+###
+
+Both distributions average close to `2.7` goals (`2.669` on the truncated `0:9` grid vs. `2.695`), yet the posterior predictive mixture's variance is `3.732` compared with `2.666` for the plug-in Poisson. That extra variance captures two sources of uncertainty at once: we do not know the true value of $\lambda$, and even if we did, we would not know the exact goal count in the next match.
+
+### Exercise 6
+
+Now compute the posterior predictive goal distributions over `goals = 0:9` for both `"France"` and `"Croatia"`. Replace the code in that chunk so that it prints a wide 10-row comparison table with columns `goals`, `France`, and `Croatia`, rounding both team probabilities to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-6
+#| echo: false
+learnr2::question(
+  "Now compute the posterior predictive goal distributions over goals = 0:9 for both \"France\" and \"Croatia\". Replace the code in that chunk so that it prints a wide 10-row comparison table with columns goals, France, and Croatia, rounding both team probabilities to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-6-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    France = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    Croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  ) |>
+  select(lam, France, Croatia) |>
+  pivot_longer(-lam, names_to = "team", values_to = "post") |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = c(team, lam)) |>
+  summarize(prob = round(sum(post * pmf_k), 4), .by = c(team, goals)) |>
+  pivot_wider(names_from = team, values_from = prob)
+```
+
+###
+
+Croatia is more than twice as likely as France to be held scoreless (`0.2520` vs. `0.1120`) and reaches its peak probability at `1` goal (`0.2862`), whereas France peaks at `2` goals (`0.2155`) and holds higher probability on every count from `2` through `9`.
+
+### Exercise 7
+
+Use those two posterior predictive distributions to answer the chapter's second World Cup question: if France and Croatia played again, what is the chance France would win? Replace the code in that chunk to form all `100` pairs `(goals_france, goals_croatia)` over `0:9` assuming independent goal counts in the rematch, and summarize `prob_win` (France scores more), `prob_lose` (Croatia scores more), `prob_tie` (equal goals), and `prob_win_with_tiebreak` (`prob_win + prob_tie / 2`, assuming France wins half of matches that go to extra time and penalties), all rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-7
+#| echo: false
+learnr2::question(
+  "Use those two posterior predictive distributions to answer the chapter's second World Cup question: if France and Croatia played again, what is the chance France would win? Replace the code in that chunk to form all 100 pairs (goals_france, goals_croatia) over 0:9 assuming independent goal counts in the rematch, and summarize prob_win (France scores more), prob_lose (Croatia scores more), prob_tie (equal goals), and prob_win_with_tiebreak (prob_win + prob_tie / 2, assuming France wins half of matches that go to extra time and penalties), all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-7-answer
+#| echo: true
+preds <- tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_france = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    p_croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  ) |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = lam) |>
+  summarize(
+    pred_france = sum(p_france * pmf_k),
+    pred_croatia = sum(p_croatia * pmf_k),
+    .by = goals
+  )
+
+expand_grid(
+  preds |> select(goals_france = goals, pred_france),
+  preds |> select(goals_croatia = goals, pred_croatia)
+) |>
+  mutate(p_joint = pred_france * pred_croatia) |>
+  summarize(
+    prob_win = round(sum(p_joint[goals_france > goals_croatia]), 3),
+    prob_lose = round(sum(p_joint[goals_france < goals_croatia]), 3),
+    prob_tie = round(sum(p_joint[goals_france == goals_croatia]), 3),
+    prob_win_with_tiebreak = round(
+      sum(p_joint[goals_france > goals_croatia]) +
+        sum(p_joint[goals_france == goals_croatia]) / 2,
+      3
+    )
+  )
+```
+
+###
+
+In regulation, France wins `57.0%` (`0.570`) of rematches, loses `26.4%`, and ties `16.5%`, giving France a `65.3%` (`0.653`) overall chance of winning when splitting ties in half. That `65.3%` rematch win probability is noticeably lower than France's `75.0%` probability of superiority because we are less certain about the noisy outcome of a single match than about underlying goal-scoring rates: even if France is the better team, Croatia can still win the game.
+
+### Exercise 8
+
+What is the probability that France scores *first* in a rematch? Under two independent Poisson processes with positive rates $\lambda_{\text{France}}$ and $\lambda_{\text{Croatia}}$, each team's time to its first goal is exponential, and France scores first with exact conditional probability $\lambda_{\text{France}} / (\lambda_{\text{France}} + \lambda_{\text{Croatia}})$. Replace the code in that chunk to compute `grid_france_first` by averaging `lam_france / (lam_france + lam_croatia)` over the positive 2D posterior grid (`lam > 0`), and verify it with `set.seed(1)` by simulating `100,000` conjugate gamma rate pairs and exponential first-goal waiting times to compute `sim_france_first` and `median_first_goal_min` (median minutes until the match's opening goal, 1 decimal), rounding both probabilities to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-8
+#| echo: false
+learnr2::question(
+  "What is the probability that France scores first in a rematch? Under two independent Poisson processes with positive rates lambda_France and lambda_Croatia, each team's time to its first goal is exponential, and France scores first with exact conditional probability lambda_France / (lambda_France + lambda_Croatia). Replace the code in that chunk to compute grid_france_first by averaging lam_france / (lam_france + lam_croatia) over the positive 2D posterior grid (lam > 0), and verify it with set.seed(1) by simulating 100,000 conjugate gamma rate pairs and exponential first-goal waiting times to compute sim_france_first and median_first_goal_min (median minutes until the match's opening goal, 1 decimal), rounding both probabilities to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-8-answer
+#| echo: true
+set.seed(1)
+
+rates_pos <- tibble(lam = seq(0, 10, length.out = 101)) |>
+  filter(lam > 0) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_france = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    p_croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  )
+
+grid_first <- expand_grid(
+  rates_pos |> select(lam_france = lam, p_france),
+  rates_pos |> select(lam_croatia = lam, p_croatia)
+) |>
+  summarize(
+    grid_france_first = round(
+      sum(p_france * p_croatia * (lam_france / (lam_france + lam_croatia))),
+      3
+    )
+  )
+
+sim_first <- tibble(
+  lam_f = rgamma(100000, shape = 5.4, rate = 2),
+  lam_c = rgamma(100000, shape = 3.4, rate = 2),
+  t_f = rexp(100000, rate = lam_f),
+  t_c = rexp(100000, rate = lam_c)
+) |>
+  summarize(
+    sim_france_first = round(mean(t_f < t_c), 3),
+    median_first_goal_min = round(median(pmin(t_f, t_c)) * 90, 1)
+  )
+
+bind_cols(grid_first, sim_first)
+```
+
+###
+
+Both calculations agree (`0.614` on the grid and `0.615` by simulation): France scores first in about `61.5%` of rematches, and half of simulated rematches see an opening goal within `14.8` minutes because the combined arrival rate averages `2.70 + 1.70 = 4.40` goals per game.
+
+### Exercise 9
+
+Posterior predictive mixtures also predict goals over a *fraction* of a match by scaling each candidate rate $\lambda$ by the remaining game fraction $t$. Return to Germany's 2014 semifinal after scoring at `11` and `23` minutes, leaving `(90 - 23) / 90` of the match to play: replace the code in that chunk to build Germany's posterior predictive mixture over `more_goals = 0:9` (using Poisson rate `lam * (90 - 23) / 90`, normalized within each `lam`) and summarize `expected_more` (2 decimals), `prob_0_more`, `prob_exactly_5`, and `prob_5_or_more` (all 3 decimals). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-9
+#| echo: false
+learnr2::question(
+  "Posterior predictive mixtures also predict goals over a fraction of a match by scaling each candidate rate lambda by the remaining game fraction t. Return to Germany's 2014 semifinal after scoring at 11 and 23 minutes, leaving (90 - 23) / 90 of the match to play: replace the code in that chunk to build Germany's posterior predictive mixture over more_goals = 0:9 (using Poisson rate lam * (90 - 23) / 90, normalized within each lam) and summarize expected_more (2 decimals), prob_0_more, prob_exactly_5, and prob_5_or_more (all 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-9-answer
+#| echo: true
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    post_1 = (prior * dexp(11 / 90, rate = lam)) / sum(prior * dexp(11 / 90, rate = lam)),
+    post_2 = (post_1 * dexp(12 / 90, rate = lam)) / sum(post_1 * dexp(12 / 90, rate = lam))
+  ) |>
+  expand_grid(more_goals = 0:9) |>
+  mutate(pmf_k = dpois(more_goals, lambda = lam * (90 - 23) / 90)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = lam) |>
+  summarize(prob = sum(post_2 * pmf_k), .by = more_goals) |>
+  summarize(
+    expected_more = round(sum(more_goals * prob), 2),
+    prob_0_more = round(prob[more_goals == 0], 3),
+    prob_exactly_5 = round(prob[more_goals == 5], 3),
+    prob_5_or_more = round(sum(prob[more_goals >= 5]), 3)
+  )
+```
+
+###
+
+At the 23-minute mark, the Poisson model expects Germany to score `2.00` (`2.70 * 67 / 90`) additional goals, gives a `4.7%` (`0.047`) chance of scoring *exactly* `5` more (as Germany famously did to beat Brazil 7–1), and gives a `9.3%` (`0.093`) chance of scoring `5` or more. In reality, trailing teams press forward aggressively and expose their defense, violating the constant-rate assumption and inflating blowout scores.
+
+### Exercise 10
+
+See what happens if France and Croatia maintained that same 4-to-2 scoring pace across `3` matches (`12` vs. `6` goals in `games = 3`, where a team's total goals follow `Poisson(lam * games)`) instead of `1` match (`4` vs. `2` goals in `games = 1`). Replace the code in that chunk to compare `scenario = c("1 Match (4 vs 2)", "3 Matches (12 vs 6)")`, summarizing each scenario's `prob_superiority` ($P(\lambda_{\text{France}} > \lambda_{\text{Croatia}})$), single-game rematch `prob_win`, `prob_tie`, and `prob_win_with_tiebreak`, all rounded to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-10
+#| echo: false
+learnr2::question(
+  "See what happens if France and Croatia maintained that same 4-to-2 scoring pace across 3 matches (12 vs. 6 goals in games = 3, where a team's total goals follow Poisson(lam * games)) instead of 1 match (4 vs. 2 goals in games = 1). Replace the code in that chunk to compare scenario = c(\"1 Match (4 vs 2)\", \"3 Matches (12 vs 6)\"), summarizing each scenario's prob_superiority (P(lambda_France > lambda_Croatia)), single-game rematch prob_win, prob_tie, and prob_win_with_tiebreak, all rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-10-answer
+#| echo: true
+scenarios <- tibble(
+  scenario = c("1 Match (4 vs 2)", "3 Matches (12 vs 6)"),
+  games = c(1, 3),
+  f_goals = c(4, 12),
+  c_goals = c(2, 6)
+) |>
+  expand_grid(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    p_f = (prior * dpois(f_goals, lambda = lam * games)) /
+      sum(prior * dpois(f_goals, lambda = lam * games)),
+    p_c = (prior * dpois(c_goals, lambda = lam * games)) /
+      sum(prior * dpois(c_goals, lambda = lam * games)),
+    .by = scenario
+  )
+
+sup_summary <- scenarios |>
+  select(scenario, lam_f = lam, p_f) |>
+  inner_join(
+    scenarios |> select(scenario, lam_c = lam, p_c),
+    by = "scenario",
+    relationship = "many-to-many"
+  ) |>
+  summarize(
+    prob_superiority = round(sum((p_f * p_c)[lam_f > lam_c]), 3),
+    .by = scenario
+  )
+
+rematch_summary <- scenarios |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = c(scenario, lam)) |>
+  summarize(
+    pred_f = sum(p_f * pmf_k),
+    pred_c = sum(p_c * pmf_k),
+    .by = c(scenario, goals)
+  ) |>
+  (\(d) inner_join(
+    d |> select(scenario, g_f = goals, pred_f),
+    d |> select(scenario, g_c = goals, pred_c),
+    by = "scenario",
+    relationship = "many-to-many"
+  ))() |>
+  summarize(
+    prob_win = round(sum((pred_f * pred_c)[g_f > g_c]), 3),
+    prob_tie = round(sum((pred_f * pred_c)[g_f == g_c]), 3),
+    prob_win_with_tiebreak = round(
+      sum((pred_f * pred_c)[g_f > g_c]) + sum((pred_f * pred_c)[g_f == g_c]) / 2,
+      3
+    ),
+    .by = scenario
+  )
+
+inner_join(sup_summary, rematch_summary, by = "scenario")
+```
+
+###
+
+Tripling the evidence from `1` match to `3` matches pushes `prob_superiority` from `0.750` all the way to `0.905`, yet `prob_win_with_tiebreak` rises only from `0.653` to `0.721`. More data can narrow uncertainty about $\lambda$ toward zero, whereas the Poisson randomness of a single 90-minute soccer game never disappears.
+
+### Exercise 11
+
+Replace the code in that chunk so that it computes the posterior predictive distributions over `goals = 0:9` from the actual 2018 World Cup final (`4` goals for `"France"`, `2` goals for `"Croatia"`) and draws a side-by-side (dodged) bar chart of predicted probability on the y-axis against `goals` on the x-axis, filled by `team`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-11
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that it computes the posterior predictive distributions over goals = 0:9 from the actual 2018 World Cup final (4 goals for \"France\", 2 goals for \"Croatia\") and draws a side-by-side (dodged) bar chart of predicted probability on the y-axis against goals on the x-axis, filled by team. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-11-answer
+#| echo: true
+#| fig-alt: "Side-by-side bar chart of posterior predictive probabilities for 0 through 9 goals in a rematch between Croatia and France. Croatia's bars are taller at 0 goals (0.252) and 1 goal (0.286), while France's bars lead at every integer from 2 goals (0.216) through 9 goals."
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    France = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    Croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  ) |>
+  select(lam, France, Croatia) |>
+  pivot_longer(-lam, names_to = "team", values_to = "post") |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = c(team, lam)) |>
+  summarize(prob = sum(post * pmf_k), .by = c(team, goals)) |>
+  ggplot(aes(x = goals, y = prob, fill = team)) +
+  geom_col(position = "dodge")
+```
+
+###
+
+Placing the two discrete mixtures side by side reveals immediately why upsets and ties remain common: Croatia scores `0` or `1` goal `53.8%` of the time, yet France also scores `0` or `1` goal `31.4%` of the time.
+
+### Exercise 12
+
+Improve the side-by-side bar chart. Order `team` as `"France"` then `"Croatia"`, label every integer `0` through `9` on the x-axis, format the y-axis as percentages, drop the legend title, apply `theme_minimal()`, and add a title, human-readable axis labels, a subtitle stating the rematch win, loss, and tie probabilities, and a caption naming the model and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-12
+#| echo: false
+learnr2::question(
+  "Improve the side-by-side bar chart. Order team as \"France\" then \"Croatia\", label every integer 0 through 9 on the x-axis, format the y-axis as percentages, drop the legend title, apply theme_minimal(), and add a title, human-readable axis labels, a subtitle stating the rematch win, loss, and tie probabilities, and a caption naming the model and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: superiority-and-predicting-a-rematch-12-answer
+#| echo: true
+#| fig-alt: "Polished side-by-side bar chart of posterior predictive goal probabilities from 0 to 9 goals for France and Croatia in a World Cup rematch, with percentages on the y-axis. Croatia peaks at 1 goal (28.6%) and 0 goals (25.2%), while France peaks at 2 goals (21.6%) and maintains a longer right tail past 4 goals, yielding a 57.0% regulation win rate and 65.3% overall win rate with half of ties."
+tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1),
+    prior = prior / sum(prior),
+    France = (prior * dpois(4, lambda = lam)) / sum(prior * dpois(4, lambda = lam)),
+    Croatia = (prior * dpois(2, lambda = lam)) / sum(prior * dpois(2, lambda = lam))
+  ) |>
+  select(lam, France, Croatia) |>
+  pivot_longer(-lam, names_to = "team", values_to = "post") |>
+  mutate(team = factor(team, levels = c("France", "Croatia"))) |>
+  expand_grid(goals = 0:9) |>
+  mutate(pmf_k = dpois(goals, lambda = lam)) |>
+  mutate(pmf_k = pmf_k / sum(pmf_k), .by = c(team, lam)) |>
+  summarize(prob = sum(post * pmf_k), .by = c(team, goals)) |>
+  ggplot(aes(x = goals, y = prob, fill = team)) +
+  geom_col(position = "dodge") +
+  scale_x_continuous(breaks = 0:9) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Predicted Goal Distributions for a France-Croatia World Cup Rematch",
+    subtitle = "France wins 57.0% in regulation, loses 26.4%, and ties 16.5% (65.3% counting half of ties)",
+    x = "Goals Scored in Rematch",
+    y = "Posterior Predictive Probability",
+    fill = NULL,
+    caption = "Poisson mixtures weighted by posterior rates from a Gamma(1.4, 1) prior\nSource: 2018 FIFA World Cup Final (France 4, Croatia 2)"
+  )
+```
+
+###
+
+Separating latent parameter comparison (`75.0%` probability that $\lambda_{\text{France}} > \lambda_{\text{Croatia}}$) from future observable prediction (`65.3%` chance France wins a rematch) is one of the sharpest payoffs of Bayesian modeling: posterior distributions propagate parameter uncertainty directly into probabilistic forecasts.
+
+## Summary
+
+This tutorial covered [Chapter 8: Poisson Processes](https://allendowney.github.io/ThinkBayes2/chap08.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to model random arrivals with Poisson counts and exponential waiting times, update a gamma prior for team goal-scoring rates, compute a probability of superiority, and predict rematch outcomes with a posterior predictive mixture.
+
+If a system satisfies the assumptions of a Poisson model with event rate $\lambda$, the number of events in a fixed period follows a discrete Poisson distribution on the non-negative integers, while the interval between events follows a continuous exponential distribution whose densities serve as unnormalized likelihoods. For the prior distribution of $\lambda$, a continuous gamma distribution captures background knowledge about non-negative goal-scoring rates with a single shape parameter equal to its mean when the rate parameter is `1`, and can be approximated cleanly on a bounded grid.
+
+For the foundational statistical model of soccer scores as independent Poisson variables with attack and defense parameters, read M. J. Maher's 1982 paper, ["Modelling Association Football Scores"](https://doi.org/10.1111/j.1467-9574.1982.tb00782.x), and Mark J. Dixon and Stuart G. Coles's 1997 extension, ["Modelling Association Football Scores and Inefficiencies in the Football Betting Market"](https://doi.org/10.1111/1467-9876.00065). Historical match scores from every tournament appear in the [FIFA World Cup archive](https://www.fifa.com/en/tournaments/mens/worldcup).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/poisson-processes/blob/main/analysis.qmd
+```
+
+###
+
+Keep the three distributions of a Poisson process analysis distinct: the gamma distribution describes uncertainty about the continuous rate $\lambda$, the Poisson distribution counts discrete events in a fixed window, and the exponential distribution measures continuous waiting times between events.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/poisson-processes/
+```
+
+###
+
+When a team leads or trails late in a match or pulls its best players during a blowout, its scoring rate changes and violates the constant-rate assumption, so checking where real games depart from Poisson assumptions is always part of auditing a sports forecast.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "poisson-processes")
+```

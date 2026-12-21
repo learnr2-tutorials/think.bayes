@@ -1,0 +1,1276 @@
+---
+title: "Estimating Counts"
+subtitle: "Estimating fleet sizes from serial numbers with uniform and power-law priors, and comparing Bayesian credible intervals against classical estimators in the German tank problem."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 5
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 5: Estimating Counts](https://allendowney.github.io/ThinkBayes2/chap05.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate population counts from observed serial numbers, measure sensitivity to uniform and power-law priors, construct credible intervals from discrete posteriors, and compare Bayesian posterior means against classical unbiased estimators in the German tank problem.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `estimating-counts`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Estimating Counts"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named estimating-counts. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Estimating Counts\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Earlier chapters estimated proportions, such as the probability that a spun coin lands heads up or a batter gets a hit. This chapter turns to estimating an unknown integer count, the size of a population, from numbered items observed in the field.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads the **[tidyverse](https://www.tidyverse.org/)**, with `#| message: false` so the startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads the tidyverse, with #| message: false so the startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+```
+
+###
+
+Frederick Mosteller posed the train problem in *Fifty Challenging Problems in Probability with Solutions*: a railroad numbers its locomotives in order from `1` to $N$, and one day you see a locomotive with the number `60`. Bayesian reasoning breaks the estimate of $N$ into two questions: what we knew about $N$ before seeing the data (the prior), and the probability of seeing number `60` for any given fleet size $N$ (the likelihood).
+
+## The train problem and power-law priors
+
+In a hypothetical fleet of $N$ locomotives numbered `1` through $N$, if we are equally likely to spot any locomotive, the chance of seeing number `60` is $1 / N$ whenever $N \ge 60$ and `0` whenever $N < 60$. Starting with a simple uniform prior from `1` to `1,000` lets us see what a single observation rules out and where the remaining uncertainty sits.
+
+### Exercise 1
+
+Start a new chunk that builds a 1,000-row Bayes table for fleet sizes `hypos` from `1` to `1000` with an equal `prior` (`1 / 1000`), the `likelihood` of observing locomotive `60`, and the normalized `posterior`, then filters to `hypos` from `58` through `65`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk that builds a 1,000-row Bayes table for fleet sizes hypos from 1 to 1000 with an equal prior (1 / 1000), the likelihood of observing locomotive 60, and the normalized posterior, then filters to hypos from 58 through 65. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-1-answer
+#| echo: true
+tibble(
+  hypos = 1:1000,
+  prior = 1 / 1000,
+  likelihood = if_else(hypos >= 60, 1 / hypos, 0),
+  posterior = (prior * likelihood) / sum(prior * likelihood)
+) |>
+  filter(hypos %in% 58:65)
+```
+
+###
+
+All values of $N$ below `60` have been eliminated, and from `60` upward the likelihood falls off as $1 / N$, the exact same likelihood function as the dice problem in "Distributions." Even at the most likely hypothesis (`60`), the posterior probability is only `0.00591` because `941` surviving fleet sizes from `60` to `1,000` share the probability mass.
+
+### Exercise 2
+
+Replace the filter at the end of that pipeline with a summary reporting the maximum a posteriori fleet size `map_n`, its posterior probability `max_prob`, the posterior mean `post_mean` ($\sum_i p_i q_i$), and the probability that the railroad owns more than `500` locomotives (`prob_gt_500`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-2
+#| echo: false
+learnr2::question(
+  "Replace the filter at the end of that pipeline with a summary reporting the maximum a posteriori fleet size map_n, its posterior probability max_prob, the posterior mean post_mean, and the probability that the railroad owns more than 500 locomotives (prob_gt_500). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-2-answer
+#| echo: true
+tibble(
+  hypos = 1:1000,
+  prior = 1 / 1000,
+  likelihood = if_else(hypos >= 60, 1 / hypos, 0),
+  posterior = (prior * likelihood) / sum(prior * likelihood)
+) |>
+  summarize(
+    map_n = hypos[which.max(posterior)],
+    max_prob = max(posterior),
+    post_mean = sum(hypos * posterior),
+    prob_gt_500 = sum(posterior[hypos > 500])
+  )
+```
+
+###
+
+Guessing `60` feels too low, yet it maximizes your chance (`0.591`%) of getting the fleet size *exactly* right. If you played this guessing game repeatedly and wanted to minimize [mean squared error](https://en.wikipedia.org/wiki/Minimum_mean_square_error) over the long run, the posterior mean of `333` locomotives is the optimal choice, driven upward by the `24.5`% posterior probability above `500`.
+
+### Exercise 3
+
+We offered no justification for capping the uniform prior at `1,000`, so we should check whether the posterior is sensitive to that choice. Replace the code in that chunk so that it evaluates uniform priors from `1` to `upper_bound` for `upper_bound` equal to `500`, `1000`, and `2000`, updates each with locomotive `60`, and summarizes `map_n` and `post_mean` for each upper bound. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-3
+#| echo: false
+learnr2::question(
+  "We offered no justification for capping the uniform prior at 1,000, so we should check whether the posterior is sensitive to that choice. Replace the code in that chunk so that it evaluates uniform priors from 1 to upper_bound for upper_bound equal to 500, 1000, and 2000, updates each with locomotive 60, and summarizes map_n and post_mean for each upper bound. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-3-answer
+#| echo: true
+tibble(upper_bound = c(500, 1000, 2000)) |>
+  reframe(hypos = 1:upper_bound, .by = upper_bound) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = if_else(hypos >= 60, 1 / hypos, 0),
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    .by = upper_bound
+  ) |>
+  summarize(
+    map_n = hypos[which.max(posterior)],
+    post_mean = sum(hypos * posterior),
+    .by = upper_bound
+  )
+```
+
+###
+
+As the arbitrary upper bound quadruples from `500` to `2,000`, the posterior mean more than doubles from `207` to `552` locomotives. When the posterior is this sensitive to the prior, there are two ways to proceed: get more data, or gather background information and choose a better prior.
+
+### Exercise 4
+
+Test the first remedy by supposing that, in addition to locomotive `60`, we also spot locomotives `30` and `90` on independent occasions, so any fleet of size `90` or larger has combined likelihood $(1 / N)^3$ and smaller fleets have likelihood `0`. Replace the code in that chunk so that, across `upper_bound` values `500`, `1000`, and `2000`, it compares the uniform-prior posterior mean after seeing `60` alone (`mean_1_train`) against the mean after seeing `30`, `60`, and `90` (`mean_3_trains`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-4
+#| echo: false
+learnr2::question(
+  "Test the first remedy by supposing that, in addition to locomotive 60, we also spot locomotives 30 and 90 on independent occasions, so any fleet of size 90 or larger has combined likelihood (1 / N)^3 and smaller fleets have likelihood 0. Replace the code in that chunk so that, across upper_bound values 500, 1000, and 2000, it compares the uniform-prior posterior mean after seeing 60 alone (mean_1_train) against the mean after seeing 30, 60, and 90 (mean_3_trains). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-4-answer
+#| echo: true
+tibble(upper_bound = c(500, 1000, 2000)) |>
+  reframe(hypos = 1:upper_bound, .by = upper_bound) |>
+  mutate(
+    like_1 = if_else(hypos >= 60, 1 / hypos, 0),
+    like_3 = if_else(hypos >= 90, (1 / hypos)^3, 0),
+    post_1 = like_1 / sum(like_1),
+    post_3 = like_3 / sum(like_3),
+    .by = upper_bound
+  ) |>
+  summarize(
+    mean_1_train = sum(hypos * post_1),
+    mean_3_trains = sum(hypos * post_3),
+    .by = upper_bound
+  )
+```
+
+###
+
+Three sightings slash the spread across upper bounds from `345` locomotives (`552` minus `207`) down to `19` (`171` minus `152`) because $(1 / N)^3$ penalizes large $N$ much faster than $1 / N$. With more data, posteriors from different priors tend to converge, though three trains are still not enough to make the uniform upper bound irrelevant.
+
+### Exercise 5
+
+When more data are hard to collect, we can improve the prior using background knowledge: as Robert Axtell reported in [*Science*](https://doi.org/10.1126/science.1062081), company sizes follow a *power law* proportional to $(1 / N)^\alpha$ with $\alpha$ near `1`. Replace the code in that chunk so that, on `hypos` from `1` to `1000`, it builds normalized `"Uniform"` and `"Power Law"` ($\alpha = 1$) priors and summarizes each prior's probability at `1` (`prob_n1`), probability at `1000` (`prob_n1000`), `prior_mean`, and total probability on fleets of `100` or fewer (`prob_le_100`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-5
+#| echo: false
+learnr2::question(
+  "When more data are hard to collect, we can improve the prior using background knowledge: as Robert Axtell reported in Science, company sizes follow a power law proportional to (1 / N)^alpha with alpha near 1. Replace the code in that chunk so that, on hypos from 1 to 1000, it builds normalized \"Uniform\" and \"Power Law\" (alpha = 1) priors and summarizes each prior's probability at 1 (prob_n1), probability at 1000 (prob_n1000), prior_mean, and total probability on fleets of 100 or fewer (prob_le_100). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-5-answer
+#| echo: true
+tibble(
+  hypos = 1:1000,
+  Uniform = 1 / 1000,
+  `Power Law` = hypos^(-1) / sum(hypos^(-1))
+) |>
+  pivot_longer(c(Uniform, `Power Law`), names_to = "prior_type", values_to = "prior") |>
+  summarize(
+    prob_n1 = prior[hypos == 1],
+    prob_n1000 = prior[hypos == 1000],
+    prior_mean = sum(hypos * prior),
+    prob_le_100 = sum(prior[hypos <= 100]),
+    .by = prior_type
+  )
+```
+
+###
+
+In almost every industry there are many small companies, fewer medium-sized ones, and only a handful of giants. Under the power-law prior, a 1-locomotive short line (`0.134`) is `1,000` times as probable as a 1,000-locomotive fleet (`0.000134`), putting `69.3`% of prior weight at or below `100` locomotives compared with just `10.0`% under the uniform prior.
+
+### Exercise 6
+
+Update both `"Uniform"` and `"Power Law"` priors on `1` to `1000` with the single sighting of locomotive `60`, and summarize `map_n`, `max_prob`, `post_mean`, and `prob_gt_500` for each prior. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-6
+#| echo: false
+learnr2::question(
+  "Update both \"Uniform\" and \"Power Law\" priors on 1 to 1000 with the single sighting of locomotive 60, and summarize map_n, max_prob, post_mean, and prob_gt_500 for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-6-answer
+#| echo: true
+tibble(
+  hypos = 1:1000,
+  Uniform = 1 / 1000,
+  `Power Law` = hypos^(-1) / sum(hypos^(-1)),
+  likelihood = if_else(hypos >= 60, 1 / hypos, 0)
+) |>
+  pivot_longer(c(Uniform, `Power Law`), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood), .by = prior_type) |>
+  summarize(
+    map_n = hypos[which.max(posterior)],
+    max_prob = max(posterior),
+    post_mean = sum(hypos * posterior),
+    prob_gt_500 = sum(posterior[hypos > 500]),
+    .by = prior_type
+  )
+```
+
+###
+
+Giving less prior probability to enormous fleets pulls the single-sighting posterior mean down from `333` to `179` locomotives and triples the probability at `60` from `0.00591` to `0.0176`. Only `6.32`% of the power-law posterior exceeds `500` locomotives, down from `24.5`% under the uniform prior.
+
+### Exercise 7
+
+Now test how sensitive both priors are to the upper bound when we observe all three locomotives (`30`, `60`, and `90`). Replace the code in that chunk so that, across four `upper_bound` values — `500`, `1000`, `2000`, and `10000` — it computes `mean_uniform` and `mean_power` ($\alpha = 1$) after the three sightings. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-7
+#| echo: false
+learnr2::question(
+  "Now test how sensitive both priors are to the upper bound when we observe all three locomotives (30, 60, and 90). Replace the code in that chunk so that, across four upper_bound values (500, 1000, 2000, and 10000), it computes mean_uniform and mean_power (alpha = 1) after the three sightings. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-7-answer
+#| echo: true
+tibble(upper_bound = c(500, 1000, 2000, 10000)) |>
+  reframe(hypos = 1:upper_bound, .by = upper_bound) |>
+  mutate(
+    like = if_else(hypos >= 90, (1 / hypos)^3, 0),
+    unif_post = like / sum(like),
+    power_post = (hypos^(-1) * like) / sum(hypos^(-1) * like),
+    .by = upper_bound
+  ) |>
+  summarize(
+    mean_uniform = sum(hypos * unif_post),
+    mean_power = sum(hypos * power_post),
+    .by = upper_bound
+  )
+```
+
+###
+
+While `mean_uniform` keeps creeping from `152` up to `177`, `mean_power` stabilizes at `134` locomotives from `upper_bound` equal to `2,000` onward, converging even for an arbitrarily large upper bound. Because the power-law prior reflects empirical firm sizes and converges cleanly in the right tail, it behaves far better in practice.
+
+### Exercise 8
+
+Check how much the posterior mean depends on the exact power-law exponent $\alpha$. Replace the code in that chunk so that, across `alpha` values `0` (the uniform prior), `0.5`, `1.0`, and `1.5` on `hypos` from `1` to `1000`, it summarizes the posterior mean after seeing `60` alone (`mean_1_train`) and after seeing `30`, `60`, and `90` (`mean_3_trains`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-8
+#| echo: false
+learnr2::question(
+  "Check how much the posterior mean depends on the exact power-law exponent alpha. Replace the code in that chunk so that, across alpha values 0 (the uniform prior), 0.5, 1.0, and 1.5 on hypos from 1 to 1000, it summarizes the posterior mean after seeing 60 alone (mean_1_train) and after seeing 30, 60, and 90 (mean_3_trains). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-8-answer
+#| echo: true
+expand_grid(alpha = c(0, 0.5, 1.0, 1.5), hypos = 1:1000) |>
+  mutate(
+    prior = hypos^(-alpha) / sum(hypos^(-alpha)),
+    like_1 = if_else(hypos >= 60, 1 / hypos, 0),
+    like_3 = if_else(hypos >= 90, (1 / hypos)^3, 0),
+    post_1 = (prior * like_1) / sum(prior * like_1),
+    post_3 = (prior * like_3) / sum(prior * like_3),
+    .by = alpha
+  ) |>
+  summarize(
+    mean_1_train = sum(hypos * post_1),
+    mean_3_trains = sum(hypos * post_3),
+    .by = alpha
+  )
+```
+
+###
+
+Across power-law exponents from `0.5` to `1.5`, the single-train estimate drops by `107` locomotives (`244` down to `137`), whereas three sightings narrow that spread to just `21` locomotives (`146` down to `125`). Additional observations reduce sensitivity both to the grid's upper bound and to the exact slope of the power law.
+
+### Exercise 9
+
+Prepare a tidy posterior table on `hypos` from `1` to `1000` across two observation sets in order — `"1 Train (#60)"` and `"3 Trains (#30, #60, #90)"` — and two priors (`"Uniform"` and `"Power Law"` with $\alpha = 1$), keeping columns `dataset`, `hypos`, `prior_type`, and `posterior`, then filter to `hypos` in `c(60, 90)` to check the peak probabilities before plotting. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-9
+#| echo: false
+learnr2::question(
+  "Prepare a tidy posterior table on hypos from 1 to 1000 across two observation sets in order (\"1 Train (#60)\" and \"3 Trains (#30, #60, #90)\") and two priors (\"Uniform\" and \"Power Law\" with alpha = 1), keeping columns dataset, hypos, prior_type, and posterior, then filter to hypos in c(60, 90) to check the peak probabilities before plotting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-9-answer
+#| echo: true
+expand_grid(
+  dataset = c("1 Train (#60)", "3 Trains (#30, #60, #90)"),
+  hypos = 1:1000
+) |>
+  mutate(
+    dataset = fct_inorder(dataset),
+    Uniform = 1 / 1000,
+    `Power Law` = hypos^(-1) / sum(hypos^(-1)),
+    likelihood = if_else(
+      dataset == "1 Train (#60)",
+      if_else(hypos >= 60, 1 / hypos, 0),
+      if_else(hypos >= 90, (1 / hypos)^3, 0)
+    ),
+    .by = dataset
+  ) |>
+  pivot_longer(c(Uniform, `Power Law`), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood),
+         .by = c(dataset, prior_type)) |>
+  select(dataset, hypos, prior_type, posterior) |>
+  filter(hypos %in% c(60, 90))
+```
+
+###
+
+Under `"3 Trains (#30, #60, #90)"`, seeing locomotive `#90` zeroes out `hypos` equal to `60` and concentrates probability sharply at the new cutoff `90` (`0.0222` for `Uniform` and `0.0328` for `Power Law`). Because the two observation sets peak on different vertical scales (`1.76`% versus `3.28`%), giving each panel its own y-axis scale will make both shapes readable.
+
+### Exercise 10
+
+Replace the filter at the end of that pipeline with a two-panel line plot of `posterior` against `hypos`, colored by `prior_type` and faceted by `dataset` with free y-axis scales. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-10
+#| echo: false
+learnr2::question(
+  "Replace the filter at the end of that pipeline with a two-panel line plot of posterior against hypos, colored by prior_type and faceted by dataset with free y-axis scales. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-10-answer
+#| echo: true
+#| fig-alt: "Two-panel line chart of posterior probability across fleet sizes 1 to 1,000 for 1 Train (#60) and 3 Trains (#30, #60, #90), comparing Power Law and Uniform priors. In the 1-train panel, both curves jump up from zero at 60, with the Power Law curve peaking nearly three times higher and decaying quickly while the Uniform curve keeps a long right tail out to 1,000. In the 3-train panel, both curves jump at 90 and decay steeply near 300."
+expand_grid(
+  dataset = c("1 Train (#60)", "3 Trains (#30, #60, #90)"),
+  hypos = 1:1000
+) |>
+  mutate(
+    dataset = fct_inorder(dataset),
+    Uniform = 1 / 1000,
+    `Power Law` = hypos^(-1) / sum(hypos^(-1)),
+    likelihood = if_else(
+      dataset == "1 Train (#60)",
+      if_else(hypos >= 60, 1 / hypos, 0),
+      if_else(hypos >= 90, (1 / hypos)^3, 0)
+    ),
+    .by = dataset
+  ) |>
+  pivot_longer(c(Uniform, `Power Law`), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood),
+         .by = c(dataset, prior_type)) |>
+  ggplot(aes(x = hypos, y = posterior, color = prior_type)) +
+  geom_line() +
+  facet_wrap(~dataset, scales = "free_y")
+```
+
+###
+
+In the left panel, the uniform posterior's thick tail stretches all the way to `1,000`, explaining why its mean (`333`) sits so far above the `Power Law` mean (`179`). In the right panel, three sightings steepen both curves past `90` so almost no probability mass remains beyond `400` locomotives.
+
+### Exercise 11
+
+Improve the two-panel line plot. Make the lines slightly thicker, format the x-axis with commas and the y-axis as percentages using **[scales](https://scales.r-lib.org/)**, drop the legend title, give it a minimal theme, and add a title, human-readable axis labels, a subtitle stating how the power-law prior and three sightings pull the posterior mean down from `333` to `133` locomotives, and a caption naming the hypothesis range and sources. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-11
+#| echo: false
+learnr2::question(
+  "Improve the two-panel line plot. Make the lines slightly thicker, format the x-axis with commas and the y-axis as percentages using scales, drop the legend title, give it a minimal theme, and add a title, human-readable axis labels, a subtitle stating how the power-law prior and three sightings pull the posterior mean down from 333 to 133 locomotives, and a caption naming the hypothesis range and sources. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-11-answer
+#| echo: true
+#| fig-alt: "Polished two-panel line chart of posterior probabilities formatted as percentages across hypothetical fleet sizes 1 to 1,000 for 1 Train (#60) and 3 Trains (#30, #60, #90). With one sighting, Power Law peaks near 1.8% at N = 60 while Uniform peaks near 0.6% with a long tail, whereas with three sightings both priors peak sharply at N = 90 (3.3% and 2.2%) and pull the posterior mean down to 133 locomotives."
+expand_grid(
+  dataset = c("1 Train (#60)", "3 Trains (#30, #60, #90)"),
+  hypos = 1:1000
+) |>
+  mutate(
+    dataset = fct_inorder(dataset),
+    Uniform = 1 / 1000,
+    `Power Law` = hypos^(-1) / sum(hypos^(-1)),
+    likelihood = if_else(
+      dataset == "1 Train (#60)",
+      if_else(hypos >= 60, 1 / hypos, 0),
+      if_else(hypos >= 90, (1 / hypos)^3, 0)
+    ),
+    .by = dataset
+  ) |>
+  pivot_longer(c(Uniform, `Power Law`), names_to = "prior_type", values_to = "prior") |>
+  mutate(posterior = (prior * likelihood) / sum(prior * likelihood),
+         .by = c(dataset, prior_type)) |>
+  ggplot(aes(x = hypos, y = posterior, color = prior_type)) +
+  geom_line(linewidth = 0.8) +
+  facet_wrap(~dataset, scales = "free_y") +
+  scale_x_continuous(labels = scales::label_comma()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Fleet Size Distributions in the Train Problem",
+    subtitle = "A power-law prior and three sightings pull the posterior mean down from 333 to 133 locomotives",
+    x = "Hypothetical Fleet Size (N)",
+    y = "Posterior Probability",
+    color = NULL,
+    caption = "Hypotheses N = 1 to 1,000 with power-law exponent alpha = 1\nSource: Mosteller (1965) and Think Bayes (2nd ed.)"
+  )
+```
+
+###
+
+Every sharp vertical jump marks the largest locomotive number observed so far (`60` on the left, `90` on the right), below which every hypothesis is impossible. Above that threshold, multiplying the $1 / N$ prior by $(1 / N)^3$ makes the posterior proportional to $1 / N^4$, concentrating mass tightly near `90`.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add train problem posterior comparison plot
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: the-train-problem-and-power-law-priors-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add train problem posterior comparison plot In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+4c8e91b (HEAD -> main, origin/main) Add train problem posterior comparison plot
+a19d30f Initial commit
+```
+
+###
+
+Both the MAP and the posterior mean are *point estimates*, single numbers that estimate $N$ without reporting how wide the plausible range remains. Cumulative sums of the discrete posterior give us percentiles and credible intervals, which we can then bring to the World War II German tank problem.
+
+## Credible intervals and German tanks
+
+During World War II, the Economic Warfare Division of the American Embassy in London analyzed captured log books, inventories, and repair records carrying sequential tank serial numbers allocated in blocks of `100`. Summarizing discrete posteriors with credible intervals and comparing Bayesian estimates against classical formulas shows why encoding known block boundaries and background knowledge pays off when data are scarce.
+
+### Exercise 1
+
+Start a new chunk for the second topic. Using the power-law prior ($\alpha = 1$) on `hypos` from `1` to `2000` updated with the three locomotives `30`, `60`, and `90`, compute the normalized `posterior` and cumulative probability `cum_prob` (the running sum of `posterior`), then filter to `hypos` in `c(90, 100, 113, 150, 200, 243)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk for the second topic. Using the power-law prior (alpha = 1) on hypos from 1 to 2000 updated with the three locomotives 30, 60, and 90, compute the normalized posterior and cumulative probability cum_prob (the running sum of posterior), then filter to hypos in c(90, 100, 113, 150, 200, 243). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-1-answer
+#| echo: true
+tibble(
+  hypos = 1:2000,
+  prior = hypos^(-1) / sum(hypos^(-1)),
+  likelihood = if_else(hypos >= 90, (1 / hypos)^3, 0),
+  posterior = (prior * likelihood) / sum(prior * likelihood),
+  cum_prob = cumsum(posterior)
+) |>
+  filter(hypos %in% c(90, 100, 113, 150, 200, 243))
+```
+
+###
+
+Adding up probabilities for all values less than or equal to $x$ gives its *percentile rank*: at `100` trains, `cum_prob` equals `0.294`, so `100` is the 29th percentile of the posterior. Going in reverse, the first value where `cum_prob` meets or exceeds a probability between `0` and `1` is a *quantile*, making `113` (`cum_prob` of `0.510`) the `0.50` quantile, or posterior median.
+
+### Exercise 2
+
+Replace the code in that chunk so that, on `hypos` from `1` to `2000` after seeing `30`, `60`, and `90`, it compares the `"Power Law"` and `"Uniform"` priors by summarizing `map_n`, `median_n` (`0.50` quantile), `mean_n`, and the `90`% credible interval endpoints `ci_90_low` (`0.05` quantile) and `ci_90_high` (`0.95` quantile). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so that, on hypos from 1 to 2000 after seeing 30, 60, and 90, it compares the \"Power Law\" and \"Uniform\" priors by summarizing map_n, median_n (0.50 quantile), mean_n, and the 90% credible interval endpoints ci_90_low (0.05 quantile) and ci_90_high (0.95 quantile). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-2-answer
+#| echo: true
+tibble(
+  hypos = 1:2000,
+  `Power Law` = hypos^(-1) / sum(hypos^(-1)),
+  Uniform = 1 / 2000,
+  likelihood = if_else(hypos >= 90, (1 / hypos)^3, 0)
+) |>
+  pivot_longer(c(`Power Law`, Uniform), names_to = "prior_type", values_to = "prior") |>
+  mutate(
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    cum_prob = cumsum(posterior),
+    .by = prior_type
+  ) |>
+  summarize(
+    map_n = hypos[which.max(posterior)],
+    median_n = hypos[which(cum_prob >= 0.50)[1]],
+    mean_n = sum(hypos * posterior),
+    ci_90_low = hypos[which(cum_prob >= 0.05)[1]],
+    ci_90_high = hypos[which(cum_prob >= 0.95)[1]],
+    .by = prior_type
+  )
+```
+
+###
+
+Under the power-law prior, there is a `5`% probability that the fleet is `91` or smaller and a `5`% probability that it exceeds `243`, so `(91, 243]` is a `90`% *credible interval*. Switching to the uniform prior barely changes the lower bound (`92`), yet stretches the `95`th percentile from `243` out to `393` locomotives.
+
+### Exercise 3
+
+In the German tank problem, serial numbers within a manufacturer's block ran sequentially from `1` to $N$ with $N \le 100$, and captured records came from distinct physical tanks sampled *without replacement*, giving any unordered set of $k$ serial numbers with maximum $m$ a likelihood of $1 / \binom{N}{k}$ when $N \ge m$ and `0` otherwise. Replace the code in that chunk to analyze `4` captured tanks with serial numbers `17`, `31`, `48`, and `60` (`m = 60`) under a uniform prior on `N` from `1` to `100`, comparing `"Without Replacement"` against `"With Replacement"` (`(1 / N)^4`) via `post_mean`, `median_n`, `ci_90_low`, and `ci_90_high`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-3
+#| echo: false
+learnr2::question(
+  "In the German tank problem, serial numbers within a manufacturer's block ran sequentially from 1 to N with N <= 100, and captured records came from distinct physical tanks sampled without replacement, giving any unordered set of k serial numbers with maximum m a likelihood of 1 / (N choose k) when N >= m and 0 otherwise. Replace the code in that chunk to analyze 4 captured tanks with serial numbers 17, 31, 48, and 60 (m = 60) under a uniform prior on N from 1 to 100, comparing \"Without Replacement\" against \"With Replacement\" ((1 / N)^4) via post_mean, median_n, ci_90_low, and ci_90_high. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-3-answer
+#| echo: true
+tibble(
+  N = 1:100,
+  prior = 1 / 100,
+  `Without Replacement` = if_else(N >= 60, 1 / choose(N, 4), 0),
+  `With Replacement` = if_else(N >= 60, (1 / N)^4, 0)
+) |>
+  pivot_longer(c(`Without Replacement`, `With Replacement`),
+               names_to = "sampling", values_to = "likelihood") |>
+  mutate(
+    posterior = (prior * likelihood) / sum(prior * likelihood),
+    cum_prob = cumsum(posterior),
+    .by = sampling
+  ) |>
+  summarize(
+    post_mean = sum(N * posterior),
+    median_n = N[which(cum_prob >= 0.50)[1]],
+    ci_90_low = N[which(cum_prob >= 0.05)[1]],
+    ci_90_high = N[which(cum_prob >= 0.95)[1]],
+    .by = sampling
+  )
+```
+
+###
+
+Notice that only the sample size `4` and maximum `60` enter the likelihood: once `N >= 60`, the earlier serial numbers `17`, `31`, and `48` carry no extra information about $N$. Sampling without replacement gives a posterior mean of `73.0` tanks and a `90`% credible interval from `60` to `95`, almost matching the with-replacement mean (`73.2`) because `4` tanks is a small fraction of the block.
+
+### Exercise 4
+
+Allied statisticians also used a classical frequentist formula, the *minimum-variance unbiased estimator* (MVUE), which adds one average inter-serial gap ($m / k - 1$) above the highest observed serial number $m$:
+
+$$\widehat{\text{Tanks}} = m + \frac{m}{k} - 1 = m\left(1 + \frac{1}{k}\right) - 1$$
+
+Replace the code in that chunk so that, for `k = 4` captured tanks in a 100-number block across observed maxima `m` in `c(35, 60, 80)`, it summarizes `mvue`, the uniform-block Bayesian mean `bayes_mean`, and the `90`% credible interval (`ci_90_low` and `ci_90_high`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-4
+#| echo: false
+learnr2::question(
+  "Allied statisticians also used a classical frequentist formula, the minimum-variance unbiased estimator (MVUE), which adds one average inter-serial gap (m / k - 1) above the highest observed serial number m: m * (1 + 1 / k) - 1. Replace the code in that chunk so that, for k = 4 captured tanks in a 100-number block across observed maxima m in c(35, 60, 80), it summarizes mvue, the uniform-block Bayesian mean bayes_mean, and the 90% credible interval (ci_90_low and ci_90_high). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-4-answer
+#| echo: true
+expand_grid(m = c(35, 60, 80), N = 1:100) |>
+  mutate(
+    like = if_else(N >= m, 1 / choose(N, 4), 0),
+    posterior = like / sum(like),
+    cum_prob = cumsum(posterior),
+    .by = m
+  ) |>
+  summarize(
+    mvue = unique(m * (1 + 1 / 4) - 1),
+    bayes_mean = sum(N * posterior),
+    ci_90_low = N[which(cum_prob >= 0.05)[1]],
+    ci_90_high = N[which(cum_prob >= 0.95)[1]],
+    .by = m
+  )
+```
+
+###
+
+Near the middle of the block (`m = 60`), `mvue` (`74`) and `bayes_mean` (`73.0`) nearly coincide. In real World War II estimates reported by Ruggles and Brodie, serial-number analysis put monthly German tank production in August 1942 at `327` tanks against conventional intelligence estimates of `1,550`, and postwar German records showed the true count was `342`.
+
+### Exercise 5
+
+Look closer at `m = 80` above, where `mvue` reached `99` while `bayes_mean` stayed at `88.4`, and test what happens closer to the top of the block. Replace the code in that chunk so that it evaluates `k` in `c(2, 4)` across `m` in `c(40, 60, 88)` on `N` from `1` to `100`, summarizing `mvue`, `bayes_mean`, `ci_90_low`, and `ci_90_high` for each `(k, m)` pair. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-5
+#| echo: false
+learnr2::question(
+  "Look closer at m = 80 above, where mvue reached 99 while bayes_mean stayed at 88.4, and test what happens closer to the top of the block. Replace the code in that chunk so that it evaluates k in c(2, 4) across m in c(40, 60, 88) on N from 1 to 100, summarizing mvue, bayes_mean, ci_90_low, and ci_90_high for each (k, m) pair. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-5-answer
+#| echo: true
+expand_grid(k = c(2, 4), m = c(40, 60, 88), N = 1:100) |>
+  mutate(
+    like = if_else(N >= m, 1 / choose(N, k), 0),
+    posterior = like / sum(like),
+    cum_prob = cumsum(posterior),
+    .by = c(k, m)
+  ) |>
+  summarize(
+    mvue = unique(m * (1 + 1 / k) - 1),
+    bayes_mean = sum(N * posterior),
+    ci_90_low = N[which(cum_prob >= 0.05)[1]],
+    ci_90_high = N[which(cum_prob >= 0.95)[1]],
+    .by = c(k, m)
+  )
+```
+
+###
+
+At `m = 88`, the classical `mvue` estimates `131` tanks when `k = 2` and `109` tanks when `k = 4`, both physically impossible inside a `100`-number block. Because the Bayesian table assigns zero prior probability above `100`, `bayes_mean` stays inside the block at `93.7` and `93.4`, with `90`% credible intervals of `[88, 100]`.
+
+### Exercise 6
+
+Bayesians distinguish between *uninformative* priors, intended to let the data speak for itself, and *informative* priors that encode domain knowledge. Replace the code in that chunk to compare three priors on `N` from `1` to `100` before seeing any tanks: `"Uniform"` (`1 / 100`), `"Power Law"` (`N^(-1) / sum(N^(-1))`, favoring tiny counts), and `"Ramp"` (`N / sum(N)`, an informative prior reflecting factory intelligence that allocated blocks are usually more than half full), summarizing `prior_mean`, `prior_median`, and `prob_gt_50` for each prior. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-6
+#| echo: false
+learnr2::question(
+  "Bayesians distinguish between uninformative priors, intended to let the data speak for itself, and informative priors that encode domain knowledge. Replace the code in that chunk to compare three priors on N from 1 to 100 before seeing any tanks: \"Uniform\" (1 / 100), \"Power Law\" (N^(-1) / sum(N^(-1)), favoring tiny counts), and \"Ramp\" (N / sum(N), an informative prior reflecting factory intelligence that allocated blocks are usually more than half full), summarizing prior_mean, prior_median, and prob_gt_50 for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-6-answer
+#| echo: true
+tibble(
+  N = 1:100,
+  Uniform = 1 / 100,
+  `Power Law` = N^(-1) / sum(N^(-1)),
+  Ramp = N / sum(N)
+) |>
+  pivot_longer(-N, names_to = "prior_type", values_to = "prior") |>
+  mutate(cum_prob = cumsum(prior), .by = prior_type) |>
+  summarize(
+    prior_mean = sum(N * prior),
+    prior_median = N[which(cum_prob >= 0.50)[1]],
+    prob_gt_50 = sum(prior[N > 50]),
+    .by = prior_type
+  )
+```
+
+###
+
+What makes an informative prior sensible depends on what is being counted: firm sizes skew small (`Power Law` median `8`), whereas factory serial blocks opened for wartime production tend toward high utilization (`Ramp` mean `67` and `74.8`% probability above `50`). Even a `"Uniform"` prior on `1` to `100` is a modeling decision that already encodes the `100`-tank block cap.
+
+### Exercise 7
+
+Test how much those three priors diverge under sparse data versus abundant data inside a 100-number block. Replace the code in that chunk so that it evaluates two capture scenarios — `"Sparse: k = 2, m = 45"` and `"Rich: k = 10, m = 66"` — across `"Uniform"`, `"Power Law"`, and `"Ramp"`, reporting `mvue`, `post_mean`, `ci_90_low`, and `ci_90_high` for all six combinations. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-7
+#| echo: false
+learnr2::question(
+  "Test how much those three priors diverge under sparse data versus abundant data inside a 100-number block. Replace the code in that chunk so that it evaluates two capture scenarios (\"Sparse: k = 2, m = 45\" and \"Rich: k = 10, m = 66\") across \"Uniform\", \"Power Law\", and \"Ramp\", reporting mvue, post_mean, ci_90_low, and ci_90_high for all six combinations. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-7-answer
+#| echo: true
+expand_grid(
+  case = c("Sparse: k = 2, m = 45", "Rich: k = 10, m = 66"),
+  N = 1:100
+) |>
+  mutate(
+    k = if_else(str_starts(case, "Sparse"), 2L, 10L),
+    m = if_else(str_starts(case, "Sparse"), 45L, 66L),
+    Uniform = 1 / 100,
+    `Power Law` = N^(-1) / sum(N^(-1)),
+    Ramp = N / sum(N),
+    like = if_else(N >= m, 1 / choose(N, k), 0),
+    .by = case
+  ) |>
+  pivot_longer(c(Uniform, `Power Law`, Ramp),
+               names_to = "prior_type", values_to = "prior") |>
+  mutate(
+    posterior = (prior * like) / sum(prior * like),
+    cum_prob = cumsum(posterior),
+    .by = c(case, prior_type)
+  ) |>
+  summarize(
+    mvue = unique(m * (1 + 1 / k) - 1),
+    post_mean = sum(N * posterior),
+    ci_90_low = N[which(cum_prob >= 0.05)[1]],
+    ci_90_high = N[which(cum_prob >= 0.95)[1]],
+    .by = c(case, prior_type)
+  )
+```
+
+###
+
+When `k = 10`, all three priors produce nearly the same posterior mean (`71.9`, `72.5`, and `73.1`), close to `mvue` (`71.6`), whereas when `k = 2` the choice of prior shifts `post_mean` by more than `7` tanks (`61.6` to `68.7`). In high-stakes decisions with sparse data, using genuine background information beats maintaining an illusion of objectivity by pretending to know less than you do.
+
+### Exercise 8
+
+Now test how the classical MVUE performs across repeated captures from a block that actually produced `80` tanks (`1` through `80` inside a 100-number block). Starting the chunk with `set.seed(1)`, simulate `2,000` random captures of `k = 3` distinct tanks without replacement, compute each sample's maximum `m` and `mvue`, and summarize `mean_m`, `mean_mvue`, `share_over_100` (the fraction of samples with `mvue > 100`), and `max_mvue`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-8
+#| echo: false
+learnr2::question(
+  "Now test how the classical MVUE performs across repeated captures from a block that actually produced 80 tanks (1 through 80 inside a 100-number block). Starting the chunk with set.seed(1), simulate 2,000 random captures of k = 3 distinct tanks without replacement, compute each sample's maximum m and mvue, and summarize mean_m, mean_mvue, share_over_100 (the fraction of samples with mvue > 100), and max_mvue. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-8-answer
+#| echo: true
+set.seed(1)
+tibble(
+  rep = 1:2000,
+  m = replicate(2000, max(sample.int(80, size = 3, replace = FALSE))),
+  mvue = m * (1 + 1 / 3) - 1
+) |>
+  summarize(
+    mean_m = mean(m),
+    mean_mvue = mean(mvue),
+    share_over_100 = mean(mvue > 100),
+    max_mvue = max(mvue)
+  )
+```
+
+###
+
+On average across the `2,000` captures, the raw sample maximum (`60.9`) understates the `80`-tank fleet by `19.1` tanks, and `mvue` corrects that average almost perfectly (`80.2`). Yet in `18.4`% of captures — every sample whose maximum is `76` or higher — `mvue` overshoots the `100`-tank block capacity, reaching `106` whenever tank `#80` is captured.
+
+### Exercise 9
+
+Extend that `set.seed(1)` simulation chunk to compare `Classical MVUE` head-to-head against the `1:100` posterior means `Bayes (Uniform)`, `Bayes (Ramp)`, and `Bayes (Power Law)` on the exact same `2,000` simulated captures (`k = 3` from true $N = 80$), summarizing `mean_est`, `bias` (mean error relative to `80`), `rmse` (root mean squared error relative to `80`), and `share_over_100` for each estimator. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-9
+#| echo: false
+learnr2::question(
+  "Extend that set.seed(1) simulation chunk to compare Classical MVUE head-to-head against the 1:100 posterior means Bayes (Uniform), Bayes (Ramp), and Bayes (Power Law) on the exact same 2,000 simulated captures (k = 3 from true N = 80), summarizing mean_est, bias (mean error relative to 80), rmse (root mean squared error relative to 80), and share_over_100 for each estimator. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-9-answer
+#| echo: true
+set.seed(1)
+tibble(
+  rep = 1:2000,
+  m = replicate(2000, max(sample.int(80, size = 3, replace = FALSE)))
+) |>
+  left_join(
+    expand_grid(m = 3:80, N = 1:100) |>
+      mutate(
+        like = if_else(N >= m, 1 / choose(N, 3), 0),
+        unif_post = like / sum(like),
+        ramp_post = (N * like) / sum(N * like),
+        power_post = (N^(-1) * like) / sum(N^(-1) * like),
+        .by = m
+      ) |>
+      summarize(
+        `Classical MVUE` = unique(m * (1 + 1 / 3) - 1),
+        `Bayes (Uniform)` = sum(N * unif_post),
+        `Bayes (Ramp)` = sum(N * ramp_post),
+        `Bayes (Power Law)` = sum(N * power_post),
+        .by = m
+      ),
+    by = "m"
+  ) |>
+  pivot_longer(-c(rep, m), names_to = "estimator", values_to = "estimate") |>
+  summarize(
+    mean_est = mean(estimate),
+    bias = mean(estimate - 80),
+    rmse = sqrt(mean((estimate - 80)^2)),
+    share_over_100 = mean(estimate > 100),
+    .by = estimator
+  )
+```
+
+###
+
+`Classical MVUE` achieves near-zero bias (`0.189`), yet suffers the worst root mean squared error (`20.6` tanks) because unbiasedness forces it past `100` whenever `m` lands high. Every bounded Bayesian mean trades a modest downward bias (`-4.04` to `-7.56` tanks) for lower `rmse` — down to `15.0` for `Bayes (Uniform)` and `12.8` for `Bayes (Ramp)` — with zero impossible estimates above `100`.
+
+### Exercise 10
+
+Replace the simulation in that chunk with a complete grid over `k` in `c(2, 5)` and every valid observed maximum `m` from `k` to `100` inside a 100-number block, computing `mvue`, `bayes_unif`, `bayes_ramp`, and the uniform Bayesian `90`% credible bounds `ci_low` and `ci_high` along with a panel label (`"2 Captured Tanks"` and `"5 Captured Tanks"`), then filter to `m` in `c(10, 50, 75, 95)` to inspect the curves before plotting. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-10
+#| echo: false
+learnr2::question(
+  "Replace the simulation in that chunk with a complete grid over k in c(2, 5) and every valid observed maximum m from k to 100 inside a 100-number block, computing mvue, bayes_unif, bayes_ramp, and the uniform Bayesian 90% credible bounds ci_low and ci_high along with a panel label (\"2 Captured Tanks\" and \"5 Captured Tanks\"), then filter to m in c(10, 50, 75, 95) to inspect the curves before plotting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-10-answer
+#| echo: true
+tibble(k = c(2L, 5L)) |>
+  reframe(m = k:100L, .by = k) |>
+  reframe(N = 1:100L, .by = c(k, m)) |>
+  mutate(
+    like = if_else(N >= m, 1 / choose(N, k), 0),
+    unif_post = like / sum(like),
+    ramp_post = (N * like) / sum(N * like),
+    unif_cum = cumsum(unif_post),
+    .by = c(k, m)
+  ) |>
+  summarize(
+    mvue = unique(m * (1 + 1 / k) - 1),
+    bayes_unif = sum(N * unif_post),
+    bayes_ramp = sum(N * ramp_post),
+    ci_low = N[which(unif_cum >= 0.05)[1]],
+    ci_high = N[which(unif_cum >= 0.95)[1]],
+    .by = c(k, m)
+  ) |>
+  mutate(panel = fct_inorder(paste(k, "Captured Tanks")), .before = 1) |>
+  select(-k) |>
+  filter(m %in% c(10, 50, 75, 95))
+```
+
+###
+
+At `m = 10` with `"2 Captured Tanks"`, `bayes_unif` (`24.3`) and `bayes_ramp` (`38.0`) sit well above `mvue` (`14`), reflecting wide right-tail uncertainty (`ci_low` of `10` to `ci_high` of `67`). By `"5 Captured Tanks"` at `m = 10`, that `90`% credible interval collapses from `57` tanks wide (`10` to `67`) down to just `8` tanks wide (`10` to `18`).
+
+### Exercise 11
+
+Replace the filter at the end of that pipeline with a two-panel plot faceted by `panel` showing the uniform Bayesian `90`% credible interval (`ci_low` to `ci_high`) as a shaded gray ribbon across `m`, overlaid with colored lines for `"Classical MVUE"`, `"Bayes (Uniform)"`, and `"Bayes (Ramp)"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-11
+#| echo: false
+learnr2::question(
+  "Replace the filter at the end of that pipeline with a two-panel plot faceted by panel showing the uniform Bayesian 90% credible interval (ci_low to ci_high) as a shaded gray ribbon across m, overlaid with colored lines for \"Classical MVUE\", \"Bayes (Uniform)\", and \"Bayes (Ramp)\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-11-answer
+#| echo: true
+#| fig-alt: "Two-panel chart comparing Classical MVUE, Bayes (Uniform), and Bayes (Ramp) tank estimates across highest captured serial numbers m up to 100 for 2 Captured Tanks and 5 Captured Tanks, with a gray ribbon showing the uniform 90% credible interval. Classical MVUE rises as a straight line up to 149 in the 2-tank panel and 119 in the 5-tank panel, while both Bayesian curves bend smoothly to meet 100 and the gray 90% credible band is much narrower in the 5-tank panel."
+tibble(k = c(2L, 5L)) |>
+  reframe(m = k:100L, .by = k) |>
+  reframe(N = 1:100L, .by = c(k, m)) |>
+  mutate(
+    like = if_else(N >= m, 1 / choose(N, k), 0),
+    unif_post = like / sum(like),
+    ramp_post = (N * like) / sum(N * like),
+    unif_cum = cumsum(unif_post),
+    .by = c(k, m)
+  ) |>
+  summarize(
+    `Classical MVUE` = unique(m * (1 + 1 / k) - 1),
+    `Bayes (Uniform)` = sum(N * unif_post),
+    `Bayes (Ramp)` = sum(N * ramp_post),
+    ci_low = N[which(unif_cum >= 0.05)[1]],
+    ci_high = N[which(unif_cum >= 0.95)[1]],
+    .by = c(k, m)
+  ) |>
+  mutate(panel = fct_inorder(paste(k, "Captured Tanks"))) |>
+  pivot_longer(c(`Classical MVUE`, `Bayes (Uniform)`, `Bayes (Ramp)`),
+               names_to = "estimator", values_to = "estimate") |>
+  ggplot(aes(x = m)) +
+  geom_ribbon(data = \(d) filter(d, estimator == "Bayes (Uniform)"),
+              aes(ymin = ci_low, ymax = ci_high),
+              fill = "grey75", alpha = 0.45) +
+  geom_line(aes(y = estimate, color = estimator)) +
+  facet_wrap(~panel)
+```
+
+###
+
+In the `"2 Captured Tanks"` panel, `Classical MVUE` climbs linearly with slope `1.5`, exiting the top of the `90`% credible band around `m = 65` and reaching `149` at `m = 100`. Both Bayesian posterior means curve smoothly into `(100, 100)` because every captured serial number closer to `100` leaves fewer unseen numbers remaining in the block.
+
+### Exercise 12
+
+Improve the two-panel German tank plot. Add a dashed horizontal line at `100` marking the serial-block capacity, make the estimator lines slightly thicker, drop the legend title, give it a minimal theme, and add a title, human-readable axis labels, a subtitle stating that Bayesian posterior means stay inside the 100-tank block while the classical MVUE overshoots up to `149`, and a caption describing the shaded 90% credible interval and naming the sources. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: credible-intervals-and-german-tanks-12
+#| echo: false
+learnr2::question(
+  "Improve the two-panel German tank plot. Add a dashed horizontal line at 100 marking the serial-block capacity, make the estimator lines slightly thicker, drop the legend title, give it a minimal theme, and add a title, human-readable axis labels, a subtitle stating that Bayesian posterior means stay inside the 100-tank block while the classical MVUE overshoots up to 149, and a caption describing the shaded 90% credible interval and naming the sources. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: credible-intervals-and-german-tanks-12-answer
+#| echo: true
+#| fig-alt: "Polished two-panel chart of estimated German tanks in a 100-number block versus highest captured serial number m for 2 Captured Tanks and 5 Captured Tanks, with a dashed horizontal line at 100 and a shaded gray 90% credible band. Classical MVUE crosses the 100-tank ceiling at m = 68 (for k = 2, reaching 149) and m = 85 (for k = 5, reaching 119), while Bayes (Uniform) and Bayes (Ramp) remain below 100 across the entire range and converge closely when 5 tanks are captured."
+tibble(k = c(2L, 5L)) |>
+  reframe(m = k:100L, .by = k) |>
+  reframe(N = 1:100L, .by = c(k, m)) |>
+  mutate(
+    like = if_else(N >= m, 1 / choose(N, k), 0),
+    unif_post = like / sum(like),
+    ramp_post = (N * like) / sum(N * like),
+    unif_cum = cumsum(unif_post),
+    .by = c(k, m)
+  ) |>
+  summarize(
+    `Classical MVUE` = unique(m * (1 + 1 / k) - 1),
+    `Bayes (Uniform)` = sum(N * unif_post),
+    `Bayes (Ramp)` = sum(N * ramp_post),
+    ci_low = N[which(unif_cum >= 0.05)[1]],
+    ci_high = N[which(unif_cum >= 0.95)[1]],
+    .by = c(k, m)
+  ) |>
+  mutate(panel = fct_inorder(paste(k, "Captured Tanks"))) |>
+  pivot_longer(c(`Classical MVUE`, `Bayes (Uniform)`, `Bayes (Ramp)`),
+               names_to = "estimator", values_to = "estimate") |>
+  ggplot(aes(x = m)) +
+  geom_ribbon(data = \(d) filter(d, estimator == "Bayes (Uniform)"),
+              aes(ymin = ci_low, ymax = ci_high),
+              fill = "grey75", alpha = 0.45) +
+  geom_hline(yintercept = 100, linetype = "dashed", color = "grey35") +
+  geom_line(aes(y = estimate, color = estimator), linewidth = 0.8) +
+  facet_wrap(~panel) +
+  theme_minimal() +
+  labs(
+    title = "German Tank Estimates Across a 100-Number Serial Block",
+    subtitle = "Bayesian posterior means stay inside the 100-tank block while the classical MVUE overshoots up to 149",
+    x = "Highest Captured Serial Number (m)",
+    y = "Estimated Tanks in Block",
+    color = NULL,
+    caption = "Shaded band shows the uniform-prior 90% credible interval on N = 1 to 100\nSource: Ruggles and Brodie (1947) and Think Bayes (2nd ed.)"
+  )
+```
+
+###
+
+Comparing the two panels shows both halves of Bayesian updating in one view: with `2` tanks, the informative `Bayes (Ramp)` curve lifts low-$m$ estimates noticeably above `Bayes (Uniform)`, whereas with `5` tanks the data dominate, pulling both Bayesian means and the `90`% credible band tightly together below the `100`-tank ceiling.
+
+## Summary
+
+This tutorial covered [Chapter 5: Estimating Counts](https://allendowney.github.io/ThinkBayes2/chap05.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate population counts from observed serial numbers, measure sensitivity to uniform and power-law priors, construct credible intervals from discrete posteriors, and compare Bayesian posterior means against classical unbiased estimators in the German tank problem.
+
+The train problem shares the exact $1 / N$ likelihood function of the dice problem and extends directly to the World War II German tank problem, where the goal in every case is to estimate a discrete count or the size of a population. Summarizing the resulting posterior with both a point estimate and a credible interval makes prior sensitivity visible when observations are scarce and shows how additional data or realistic background knowledge narrows uncertainty.
+
+For the empirical evidence that firm sizes follow a power law with exponent near `1`, read Robert L. Axtell's 2001 *Science* report, ["Zipf Distribution of U.S. Firm Sizes"](https://doi.org/10.1126/science.1062081). For the firsthand account of wartime serial-number estimation of tanks, tires, trucks, and rockets, read Richard Ruggles and Henry Brodie's 1947 article, ["An Empirical Approach to Economic Intelligence in World War II"](https://doi.org/10.1080/01621459.1947.10501915).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/estimating-counts/blob/main/analysis.qmd
+```
+
+###
+
+Whenever a single serial number leaves a wide gap between uniform and informative priors, reporting the `90`% credible interval alongside the posterior mean prevents readers from mistaking a precise decimal average for a certain count.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/estimating-counts/
+```
+
+###
+
+The same count-estimation framework applies beyond serial numbers: polling an auditorium for specific birthdays or photographing marked and unmarked animals in a camera trap turns binomial and capture-recapture likelihoods into posterior distributions over unknown population sizes.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "estimating-counts")
+```

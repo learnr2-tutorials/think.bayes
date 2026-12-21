@@ -1,0 +1,1145 @@
+---
+title: "Mark and Recapture"
+subtitle: "Estimating grizzly bear and software bug populations with hypergeometric, two-parameter, and three-parameter Bayesian capture-recapture grids."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 15
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(knitr)
+library(scales)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 15: Mark and Recapture](https://allendowney.github.io/ThinkBayes2/chap15.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate unknown population sizes from mark-and-recapture samples using a one-parameter hypergeometric update, a two-parameter binomial capture-recapture model, and a three-parameter Lincoln index grid with distinct detection rates. The book's code is in Python. These tutorials do the same analyses in R.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `mark-and-recapture`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Mark and Recapture"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named mark-and-recapture. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Mark and Recapture\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+In a mark-and-recapture study, researchers sample individuals from a population, mark or identify them, and take a second sample to count how many marked individuals reappear. Ecologists developed this design for wildlife surveys, yet the same probabilistic structure estimates hidden software bugs, unreported disease cases, and census undercounts.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[knitr](https://yihui.org/knitr/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, knitr, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(knitr)
+library(scales)
+```
+
+###
+
+In 1996 and 1997, biologists Garth Mowat and Curtis Strobeck deployed scent lures ringed with barbed wire at 76 sites across British Columbia and Alberta ([Mowat and Strobeck 2000](https://doi.org/10.2307/3802989)). DNA profiling of snagged hair identified `23` distinct grizzly bears from `1,043` hair samples in the first 10-day session and `19` distinct bears from `1,191` samples in the second session, `4` of which had already been identified in the first batch.
+
+## The grizzly bear problem
+
+Suppose the study area contains $N$ grizzly bears in total, $K = 23$ bears were identified in session 1, and session 2 chooses $n = 19$ bears at random without replacement. Under the [hypergeometric distribution](https://en.wikipedia.org/wiki/Hypergeometric_distribution), the probability that $k$ of those 19 bears were previously identified is $\binom{K}{k}\binom{N - K}{n - k} / \binom{N}{n}$.
+
+### Exercise 1
+
+Test a candidate population of `N = 100` bears when `K = 23` bears are marked and `n = 19` bears are sampled in session 2. Start a new chunk in `analysis.qmd` that builds a tibble for `k` from `0` to `11` with the hypergeometric probability `prob` of observing `k` recaptured bears and formats all 12 rows as a clean table rounded to 4 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-1
+#| echo: false
+learnr2::question(
+  "Test a candidate population of N = 100 bears when K = 23 bears are marked and n = 19 bears are sampled in session 2. Start a new chunk in analysis.qmd that builds a tibble for k from 0 to 11 with the hypergeometric probability prob of observing k recaptured bears and formats all 12 rows as a clean table rounded to 4 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-1-answer
+#| echo: true
+tibble(k = 0:11) |>
+  mutate(prob = dhyper(k, m = 23, n = 100 - 23, k = 19)) |>
+  kable(digits = 4)
+```
+
+###
+
+When `N = 100`, the single most probable outcome is `k = 4` recaptured bears (`prob = 0.2361`), matching the 4 recaptures observed in the field. Notice that base **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** parameterizes the population as `23` marked bears and `100 - 23` unmarked bears rather than taking the total population `100` directly.
+
+### Exercise 2
+
+Now reverse the question to infer `N` from `K = 23`, `n = 19`, and `k = 4`, starting from an expert's uniform prior over integers from `50` to `500`. Replace the code in the working chunk to update that uniform prior with the hypergeometric likelihood of `4` recaptures and display a one-row table reporting the maximum *a posteriori* estimate (`map_N`), posterior mean (`mean_N`), posterior standard deviation (`sd_N`), and 90% credible interval (`ci_90_low` and `ci_90_high`, from the 5th and 95th percentiles of cumulative probability), formatted to 1 decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-2
+#| echo: false
+learnr2::question(
+  "Now reverse the question to infer N from K = 23, n = 19, and k = 4, starting from an expert's uniform prior over integers from 50 to 500. Replace the code in the working chunk to update that uniform prior with the hypergeometric likelihood of 4 recaptures and display a one-row table reporting the maximum a posteriori estimate (map_N), posterior mean (mean_N), posterior standard deviation (sd_N), and 90% credible interval (ci_90_low and ci_90_high, from the 5th and 95th percentiles of cumulative probability), formatted to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-2-answer
+#| echo: true
+tibble(N = 50:500) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = dhyper(4, m = 23, n = N - 23, k = 19),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    cdf = cumsum(posterior)
+  ) |>
+  summarise(
+    map_N = N[which.max(posterior)],
+    mean_N = sum(N * posterior),
+    sd_N = sqrt(sum((N - sum(N * posterior))^2 * posterior)),
+    ci_90_low = N[which(cdf >= 0.05)[1]],
+    ci_90_high = N[which(cdf >= 0.95)[1]]
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+The posterior mode sits at `109` bears, matching the classical Lincoln-Petersen ratio `23 * 19 / 4 = 109.25`. Heavy right skew pulls the posterior mean up to `173.8` (`sd_N = 88.2`) across a wide 90% credible interval from `77` to `363` bears.
+
+### Exercise 3
+
+Conditioning on a fixed second-sample size of `19` ignores the clue that two identical 10-day trapping rounds caught nearly the same number of bears (`23` and `19`). A two-parameter model assumes each of the `N` bears is independently detected with probability `p` per session, splitting the population into four counts: unseen in both (`k00 = N - 38`), seen only in session 2 (`k01 = 15`), seen only in session 1 (`k10 = 19`), and seen in both (`k11 = 4`).
+
+Replace the code in the working chunk to verify at `N = 100` and `p = 0.2` that the four-category multinomial probability of `(62, 15, 19, 4)` with cell probabilities `(0.64, 0.16, 0.16, 0.04)` equals the product of three binomial probabilities (`23` of `100` caught in session 1, `4` of those `23` recaptured in session 2, and `15` of the remaining `77` caught in session 2), formatted to 6 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-3
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk to verify at N = 100 and p = 0.2 that the four-category multinomial probability of (62, 15, 19, 4) with cell probabilities (0.64, 0.16, 0.16, 0.04) equals the product of three binomial probabilities (23 of 100 caught in session 1, 4 of those 23 recaptured in session 2, and 15 of the remaining 77 caught in session 2), formatted to 6 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-3-answer
+#| echo: true
+tibble(
+  multinomial = dmultinom(
+    c(100 - 38, 15, 19, 4),
+    prob = c(0.8 * 0.8, 0.8 * 0.2, 0.2 * 0.8, 0.2 * 0.2)
+  ),
+  binomial_product = dbinom(23, size = 100, prob = 0.2) *
+    dbinom(4, size = 23, prob = 0.2) *
+    dbinom(15, size = 100 - 23, prob = 0.2)
+) |>
+  kable(digits = 6)
+```
+
+###
+
+Both formulas evaluate to `0.001666` because multiplying the session-1 binomial count by the session-2 counts among marked and unmarked bears simplifies algebraically to $\frac{N!}{k_{00}!k_{01}!k_{10}!k_{11}!}(q^2)^{k_{00}}(qp)^{k_{01}}(pq)^{k_{10}}(p^2)^{k_{11}}$. Because binomial densities in **stats** accept vectors of `N` and `p`, the factored expression updates an entire parameter grid at once without a loop.
+
+### Exercise 4
+
+Replace the code in the working chunk to build a two-dimensional prior grid crossing every integer `N` from `50` to `500` with `100` equally spaced values of `p` from `0` to `0.99`, add a uniform `prior` column summing to `1`, and print the tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-4
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk to build a two-dimensional prior grid crossing every integer N from 50 to 500 with 100 equally spaced values of p from 0 to 0.99, add a uniform prior column summing to 1, and print the tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-4-answer
+#| echo: true
+expand_grid(
+  N = 50:500,
+  p = seq(0, 0.99, length.out = 100)
+) |>
+  mutate(prior = 1 / n())
+```
+
+###
+
+Crossing `451` candidate bear counts with `100` detection rates spaced by `0.01` builds `45,100` `(N, p)` pairs, each assigned prior probability `0.0000222`. Representing the joint distribution as a long tibble with **[tidyr](https://tidyr.tidyverse.org/)** lets **[dplyr](https://dplyr.tidyverse.org/)** update and marginalize any number of parameters with ordinary grouped summaries.
+
+### Exercise 5
+
+Edit that chunk so it updates the `45,100`-row grid with the capture-recapture likelihood (`23` of `N` in session 1, `4` of `23` recaptured in session 2, and `15` of `N - 23` newly captured in session 2), normalizes `posterior`, saves the tibble as `bear_joint`, and prints the single `(N, p)` row with the highest posterior probability. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-5
+#| echo: false
+learnr2::question(
+  "Edit that chunk so it updates the 45,100-row grid with the capture-recapture likelihood (23 of N in session 1, 4 of 23 recaptured in session 2, and 15 of N - 23 newly captured in session 2), normalizes posterior, saves the tibble as bear_joint, and prints the single (N, p) row with the highest posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-5-answer
+#| echo: true
+bear_joint <- expand_grid(
+  N = 50:500,
+  p = seq(0, 0.99, length.out = 100)
+) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = dbinom(23, size = N, prob = p) *
+      dbinom(4, size = 23, prob = p) *
+      dbinom(15, size = N - 23, prob = p),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  )
+
+bear_joint |>
+  slice_max(posterior, n = 1)
+```
+
+###
+
+The joint posterior peaks at `N = 105` bears and `p = 0.20` (`posterior = 0.00134`), right where a 20% per-session capture rate expects `21` bears per round and `4.2` recaptures.
+
+### Exercise 6
+
+Delete the lines that print the top row so the `bear_joint` chunk stays silent. Start a new working chunk that draws a contour plot of `posterior` from `bear_joint` with detection probability `p` on the x-axis and bear population `N` on the y-axis. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-grizzly-bear-problem-6
+#| echo: false
+learnr2::question(
+  "Delete the lines that print the top row so the bear_joint chunk stays silent. Start a new working chunk that draws a contour plot of posterior from bear_joint with detection probability p on the x-axis and bear population N on the y-axis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-6-answer
+#| echo: true
+#| fig-alt: "Contour plot of the joint posterior distribution over detection probability p on the horizontal axis and bear population N on the vertical axis. A curved diagonal ridge sweeps from N above 250 near p = 0.08 down to N near 70 at p = 0.30, concentrating tightly around p = 0.20 and N = 105."
+bear_joint |>
+  ggplot(aes(x = p, y = N, z = posterior)) +
+  geom_contour()
+```
+
+###
+
+The banana-shaped contours reveal strong negative dependence between `p` and `N`. If the traps catch only `8%` of bears per session, `N` must exceed `250` to produce 38 distinct bears, whereas if traps catch `30%`, `N` sits near `70`.
+
+### Exercise 7
+
+Replace the contour plot in the working chunk with a one-row table summarizing the marginal posterior distribution of `p` (obtained by summing `posterior` across `N` for each `p`): its MAP estimate (`map_p`), posterior mean (`mean_p`), posterior standard deviation (`sd_p`), and 90% credible interval (`ci_90_low` and `ci_90_high`), formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-7
+#| echo: false
+learnr2::question(
+  "Replace the contour plot in the working chunk with a one-row table summarizing the marginal posterior distribution of p (obtained by summing posterior across N for each p): its MAP estimate (map_p), posterior mean (mean_p), posterior standard deviation (sd_p), and 90% credible interval (ci_90_low and ci_90_high), formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-7-answer
+#| echo: true
+bear_joint |>
+  summarise(posterior = sum(posterior), .by = p) |>
+  arrange(p) |>
+  mutate(cdf = cumsum(posterior)) |>
+  summarise(
+    map_p = p[which.max(posterior)],
+    mean_p = sum(p * posterior),
+    sd_p = sqrt(sum((p - sum(p * posterior))^2 * posterior)),
+    ci_90_low = p[which(cdf >= 0.05)[1]],
+    ci_90_high = p[which(cdf >= 0.95)[1]]
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Marginalizing over `N` centers the per-session detection rate at `mean_p = 0.184` (`sd_p = 0.076`, `map_p = 0.160`), with a 90% credible interval from `0.070` to `0.320`. Even without prior knowledge of trap efficiency, four recaptures narrow each 10-day hair-snag round to roughly 7% to 32% of the bear population.
+
+### Exercise 8
+
+Replace the code in the working chunk with a two-row table comparing the posterior of `N` under the one-parameter hypergeometric model against the marginal posterior of `N` from `bear_joint`, reporting `model`, `map_N`, `mean_N`, `sd_N`, `ci_90_low`, and `ci_90_high` formatted to 1 decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-8
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk with a two-row table comparing the posterior of N under the one-parameter hypergeometric model against the marginal posterior of N from bear_joint, reporting model, map_N, mean_N, sd_N, ci_90_low, and ci_90_high formatted to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-8-answer
+#| echo: true
+bind_rows(
+  tibble(N = 50:500) |>
+    mutate(
+      posterior = dhyper(4, m = 23, n = N - 23, k = 19),
+      posterior = posterior / sum(posterior),
+      model = "One-parameter (hypergeometric)"
+    ),
+  bear_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(model = "Two-parameter (N, p)")
+) |>
+  arrange(model, N) |>
+  mutate(cdf = cumsum(posterior), .by = model) |>
+  summarise(
+    map_N = N[which.max(posterior)],
+    mean_N = sum(N * posterior),
+    sd_N = sqrt(sum((N - sum(N * posterior))^2 * posterior)),
+    ci_90_low = N[which(cdf >= 0.05)[1]],
+    ci_90_high = N[which(cdf >= 0.95)[1]],
+    .by = model
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+Modeling `p` explicitly lowers the posterior mean from `173.8` to `138.8` bears, trims `sd_N` from `88.2` to `68.2`, and narrows the 90% credible interval from `77–363` (`286` bears wide) to `68–277` (`209` bears wide).
+
+### Exercise 9
+
+To see why two close session counts (`23` and `19`, averaging `21` bears) favor smaller `N`, replace the code in the working chunk with a four-row table for `N = c(70, 139, 174, 300)` showing the implied capture rate `p = 21 / N` and the binomial standard deviation `session_sd = sqrt(N * p * (1 - p))` of bears observed per session, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-9
+#| echo: false
+learnr2::question(
+  "To see why two close session counts (23 and 19, averaging 21 bears) favor smaller N, replace the code in the working chunk with a four-row table for N = c(70, 139, 174, 300) showing the implied capture rate p = 21 / N and the binomial standard deviation session_sd = sqrt(N * p * (1 - p)) of bears observed per session, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-9-answer
+#| echo: true
+tibble(N = c(70, 139, 174, 300)) |>
+  mutate(
+    p = 21 / N,
+    session_sd = sqrt(N * p * (1 - p))
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+As `N` rises from `70` to `300`, `p` drops from `0.300` to `0.070` and trial-to-trial variability climbs from `3.834` to `4.419` bears (`4.222` at `N = 139` versus `4.297` at `N = 174`). Seeing two nearly matching session totals (`23` and `19`) is slightly more consistent with smaller `N`, giving the two-parameter model extra information that narrows the upper tail.
+
+### Exercise 10
+
+Replace the table in the working chunk with a line plot comparing the posterior probability of `N` across `50:500` for `"One-Parameter (Hypergeometric)"` and `"Two-Parameter (N, p)"`, with `N` on the x-axis, `posterior` on the y-axis, and lines colored by `model`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-grizzly-bear-problem-10
+#| echo: false
+learnr2::question(
+  "Replace the table in the working chunk with a line plot comparing the posterior probability of N across 50:500 for \"One-Parameter (Hypergeometric)\" and \"Two-Parameter (N, p)\", with N on the x-axis, posterior on the y-axis, and lines colored by model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-10-answer
+#| echo: true
+#| fig-alt: "Line plot of posterior probability against grizzly bear population N from 50 to 500 for two models. Two-Parameter (N, p) peaks higher near 0.0097 at N = 94 and drops faster above N = 200 than One-Parameter (Hypergeometric), which peaks near 0.0069 at N = 109 with a thicker right tail."
+bind_rows(
+  tibble(N = 50:500) |>
+    mutate(
+      posterior = dhyper(4, m = 23, n = N - 23, k = 19),
+      posterior = posterior / sum(posterior),
+      model = "One-Parameter (Hypergeometric)"
+    ),
+  bear_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(model = "Two-Parameter (N, p)")
+) |>
+  ggplot(aes(x = N, y = posterior, color = model)) +
+  geom_line()
+```
+
+###
+
+Both posteriors vanish near `N = 50` and approach zero by `N = 500`, confirming that the `[50, 500]` prior range captures nearly all plausible bear counts. Accounting for session-count consistency raises the mode's probability from `0.0069` at `N = 109` to `0.0097` at `N = 94` while trimming probability mass above `N = 200`.
+
+### Exercise 11
+
+Improve the posterior comparison plot. Format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating how modeling detection probability lowers the posterior mean and narrows the 90% credible interval, and a caption naming the hair-snag counts and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-grizzly-bear-problem-11
+#| echo: false
+learnr2::question(
+  "Improve the posterior comparison plot. Format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating how modeling detection probability lowers the posterior mean and narrows the 90% credible interval, and a caption naming the hair-snag counts and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-grizzly-bear-problem-11-answer
+#| echo: true
+#| fig-alt: "Polished line chart comparing posterior probability (formatted as percentages) across grizzly bear population sizes N from 50 to 500 for the One-Parameter (Hypergeometric) and Two-Parameter (N, p) models. Modeling detection probability lowers the posterior mean from 173.8 to 138.8 bears and narrows the 90% credible interval from 77-363 to 68-277."
+bind_rows(
+  tibble(N = 50:500) |>
+    mutate(
+      posterior = dhyper(4, m = 23, n = N - 23, k = 19),
+      posterior = posterior / sum(posterior),
+      model = "One-Parameter (Hypergeometric)"
+    ),
+  bear_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(model = "Two-Parameter (N, p)")
+) |>
+  ggplot(aes(x = N, y = posterior, color = model)) +
+  geom_line(linewidth = 0.8) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Grizzly Bear Population Size by Capture-Recapture Model",
+    subtitle = "Modeling detection probability lowers the mean from 173.8 to 138.8 bears and narrows the 90% CI to 68-277",
+    x = "Grizzly Bear Population Size (N)",
+    y = "Posterior Probability",
+    color = NULL,
+    caption = "Session 1 identified 23 bears, Session 2 identified 19 bears, with 4 bears seen in both\nSource: Mowat and Strobeck (2000), British Columbia and Alberta DNA survey, 1996-1997"
+  )
+```
+
+###
+
+Formatting probabilities with **scales** and **[ggplot2](https://ggplot2.tidyverse.org/)** highlights the `0.97%` peak at `N = 94` and the lighter upper tail of the two-parameter curve. Ecologists extend these closed-population DNA models to trap-happy behavior and spatial home ranges using specialized R packages such as **[Rcapture](https://cran.r-project.org/package=Rcapture)** and **[secr](https://www.otago.ac.nz/density/)**.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add grizzly bear mark-and-recapture plot
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: the-grizzly-bear-problem-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add grizzly bear mark-and-recapture plot In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9b3e4d2 (HEAD -> main, origin/main) Add grizzly bear mark-and-recapture plot
+a7c03f4 Initial commit
+```
+
+###
+
+Using identical scent lures in back-to-back 10-day windows justified a single detection parameter `p` for grizzly bears. When two human reviewers inspect the same software system, they rarely share the same bug-finding skill, so each reviewer needs a separate detection rate.
+
+## The Lincoln index problem
+
+Suppose two independent testers inspect a software program: Tester 1 finds `20` bugs, Tester 2 finds `15` bugs, and `3` bugs appear on both lists, yielding `32` distinct bugs found (`17` by Tester 1 alone, `12` by Tester 2 alone, and `3` in common). Estimating total defects from two independent reviewers is called the Lincoln index (or Lincoln-Petersen method).
+
+### Exercise 1
+
+Suppose for a moment that Tester 1 finds any given bug with probability `p1 = 0.20` and Tester 2 independently finds it with probability `p2 = 0.15`. Start a new chunk in `analysis.qmd` that computes a one-row table showing the four outcome probabilities for a single bug—missed by both (`prob_00`), found only by Tester 2 (`prob_01`), found only by Tester 1 (`prob_10`), and found by both (`prob_11`)—alongside the classical Lincoln index estimate `lincoln_est = (20 * 15) / 3`, formatted to 2 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-1
+#| echo: false
+learnr2::question(
+  "Suppose for a moment that Tester 1 finds any given bug with probability p1 = 0.20 and Tester 2 independently finds it with probability p2 = 0.15. Start a new chunk in analysis.qmd that computes a one-row table showing the four outcome probabilities for a single bug—missed by both (prob_00), found only by Tester 2 (prob_01), found only by Tester 1 (prob_10), and found by both (prob_11)—alongside the classical Lincoln index estimate lincoln_est = (20 * 15) / 3, formatted to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-1-answer
+#| echo: true
+tibble(
+  prob_00 = (1 - 0.20) * (1 - 0.15),
+  prob_01 = (1 - 0.20) * 0.15,
+  prob_10 = 0.20 * (1 - 0.15),
+  prob_11 = 0.20 * 0.15,
+  lincoln_est = (20 * 15) / 3
+) |>
+  kable(digits = 2)
+```
+
+###
+
+Under `p1 = 0.20` and `p2 = 0.15`, each bug has a `68%` chance (`0.68`) of escaping both testers and only a `3%` chance (`0.03`) of being caught by both. Matching the overlap fraction (`3 / 15 = 0.20`) to Tester 1's coverage (`20 / N`) gives the Lincoln index point estimate of `100.00` bugs (`68` still undiscovered), with zero indication of uncertainty.
+
+### Exercise 2
+
+Following the chapter's grid over candidate bug counts `N` from `32` (the minimum possible given `32` distinct bugs observed) to `347` in steps of `5`, first compute the posterior of `N` pretending `p1 = 0.20` and `p2 = 0.15` are known without error. Replace the code in the working chunk to update a uniform prior over `N = seq(32, 347, by = 5)` with the capture-recapture likelihood (`20` of `N` found at rate `0.20`, `3` of `20` recaptured at rate `0.15`, and `12` of `N - 20` found at rate `0.15`) and display `map_N`, `mean_N`, `sd_N`, `ci_90_low`, and `ci_90_high` formatted to 1 decimal place. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-2
+#| echo: false
+learnr2::question(
+  "Following the chapter's grid over candidate bug counts N from 32 (the minimum possible given 32 distinct bugs observed) to 347 in steps of 5, first compute the posterior of N pretending p1 = 0.20 and p2 = 0.15 are known without error. Replace the code in the working chunk to update a uniform prior over N = seq(32, 347, by = 5) with the capture-recapture likelihood (20 of N found at rate 0.20, 3 of 20 recaptured at rate 0.15, and 12 of N - 20 found at rate 0.15) and display map_N, mean_N, sd_N, ci_90_low, and ci_90_high formatted to 1 decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-2-answer
+#| echo: true
+tibble(N = seq(32, 347, by = 5)) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = dbinom(20, size = N, prob = 0.20) *
+      dbinom(3, size = 20, prob = 0.15) *
+      dbinom(12, size = N - 20, prob = 0.15),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    cdf = cumsum(posterior)
+  ) |>
+  summarise(
+    map_N = N[which.max(posterior)],
+    mean_N = sum(N * posterior),
+    sd_N = sqrt(sum((N - sum(N * posterior))^2 * posterior)),
+    ci_90_low = N[which(cdf >= 0.05)[1]],
+    ci_90_high = N[which(cdf >= 0.95)[1]]
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+Treating `p1 = 0.20` and `p2 = 0.15` as known yields a tight, symmetric posterior centered at `map_N = 102` and `mean_N = 102.0` (`sd_N = 14.8`), with a narrow 90% credible interval from `77` to `127` bugs. That apparent precision is misleading because in reality both testers' detection probabilities are unknown.
+
+### Exercise 3
+
+To estimate `N`, `p1`, and `p2` jointly, replace the code in the working chunk to build a three-dimensional uniform prior grid crossing `N = seq(32, 347, by = 5)` with `51` equally spaced values of `p1` from `0` to `1` and `51` equally spaced values of `p2` from `0` to `1`, add a uniform `prior` column summing to `1`, and print the tibble. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-3
+#| echo: false
+learnr2::question(
+  "To estimate N, p1, and p2 jointly, replace the code in the working chunk to build a three-dimensional uniform prior grid crossing N = seq(32, 347, by = 5) with 51 equally spaced values of p1 from 0 to 1 and 51 equally spaced values of p2 from 0 to 1, add a uniform prior column summing to 1, and print the tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-3-answer
+#| echo: true
+expand_grid(
+  N = seq(32, 347, by = 5),
+  p1 = seq(0, 1, length.out = 51),
+  p2 = seq(0, 1, length.out = 51)
+) |>
+  mutate(prior = 1 / n())
+```
+
+###
+
+Crossing `64` bug counts with `51` values of `p1` and `51` values of `p2` (spaced by `0.02`) generates `166,464` parameter triplets, each carrying prior probability `0.00000601`. Because every new parameter multiplies row count by dozens of grid steps, brute-force grid enumeration becomes impractical beyond three or four dimensions.
+
+### Exercise 4
+
+Edit that chunk so it updates all `166,464` triplets with the capture-recapture likelihood (`20` of `N` found at rate `p1`, `3` of `20` also found at rate `p2`, and `12` of `N - 20` found at rate `p2`), normalizes `posterior`, saves the tibble as `bug_joint`, and prints the single `(N, p1, p2)` row with the highest posterior probability. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-4
+#| echo: false
+learnr2::question(
+  "Edit that chunk so it updates all 166,464 triplets with the capture-recapture likelihood (20 of N found at rate p1, 3 of 20 also found at rate p2, and 12 of N - 20 found at rate p2), normalizes posterior, saves the tibble as bug_joint, and prints the single (N, p1, p2) row with the highest posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-4-answer
+#| echo: true
+bug_joint <- expand_grid(
+  N = seq(32, 347, by = 5),
+  p1 = seq(0, 1, length.out = 51),
+  p2 = seq(0, 1, length.out = 51)
+) |>
+  mutate(
+    prior = 1 / n(),
+    likelihood = dbinom(20, size = N, prob = p1) *
+      dbinom(3, size = 20, prob = p2) *
+      dbinom(12, size = N - 20, prob = p2),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm)
+  )
+
+bug_joint |>
+  slice_max(posterior, n = 1)
+```
+
+###
+
+The highest-probability cell in three dimensions sits at `N = 92`, `p1 = 0.22`, and `p2 = 0.16` (`posterior = 0.00201`), slightly below the classical Lincoln index of `100` with correspondingly higher detection rates.
+
+### Exercise 5
+
+Delete the lines that print the top row so the `bug_joint` chunk stays silent. Start a new working chunk that extracts the marginal posterior distributions of `p1` and `p2` from `bug_joint` and displays a two-row table reporting `tester`, `map_p`, `mean_p`, `sd_p`, `ci_90_low`, and `ci_90_high` formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-5
+#| echo: false
+learnr2::question(
+  "Delete the lines that print the top row so the bug_joint chunk stays silent. Start a new working chunk that extracts the marginal posterior distributions of p1 and p2 from bug_joint and displays a two-row table reporting tester, map_p, mean_p, sd_p, ci_90_low, and ci_90_high formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-5-answer
+#| echo: true
+bind_rows(
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = p1) |>
+    rename(p = p1) |>
+    mutate(tester = "Tester 1 (20 bugs)"),
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = p2) |>
+    rename(p = p2) |>
+    mutate(tester = "Tester 2 (15 bugs)")
+) |>
+  arrange(tester, p) |>
+  mutate(cdf = cumsum(posterior), .by = tester) |>
+  summarise(
+    map_p = p[which.max(posterior)],
+    mean_p = sum(p * posterior),
+    sd_p = sqrt(sum((p - sum(p * posterior))^2 * posterior)),
+    ci_90_low = p[which(cdf >= 0.05)[1]],
+    ci_90_high = p[which(cdf >= 0.95)[1]],
+    .by = tester
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Tester 1's marginal detection rate averages `0.230` (`sd_p = 0.097`, 90% CI `0.100` to `0.400`), compared with `0.175` (`sd_p = 0.077`, 90% CI `0.060` to `0.320`) for Tester 2. Although finding 20 bugs versus 15 lifts Tester 1's mean by 5.5 percentage points, the wide overlap between their credible intervals warns against overconfidence.
+
+### Exercise 6
+
+Replace the code in the working chunk to compute directly from `bug_joint` the exact joint posterior probabilities that `p1 > p2`, `p1 == p2`, and `p1 < p2`, formatted to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-6
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk to compute directly from bug_joint the exact joint posterior probabilities that p1 > p2, p1 == p2, and p1 < p2, formatted to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-6-answer
+#| echo: true
+bug_joint |>
+  summarise(
+    prob_p1_gt_p2 = sum(posterior[p1 > p2]),
+    prob_p1_eq_p2 = sum(posterior[p1 == p2]),
+    prob_p1_lt_p2 = sum(posterior[p1 < p2])
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+In the joint posterior, `P(p1 > p2)` is `0.769` (`76.9%`), `P(p1 == p2)` is `0.103`, and `P(p1 < p2)` is `0.127`. Evaluating `p1 > p2` inside `bug_joint` yields a sharper `0.769` than treating the two marginal distributions as independent (`0.636`), because both rates share the same unknown denominator `N` and move up or down together across hypotheses.
+
+### Exercise 7
+
+Replace that comparison in the working chunk with a line plot of the marginal posterior distributions of `p1` and `p2` (`p` on the x-axis from `0` to `1`, `posterior` on the y-axis, colored by `tester`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-lincoln-index-problem-7
+#| echo: false
+learnr2::question(
+  "Replace that comparison in the working chunk with a line plot of the marginal posterior distributions of p1 and p2 (p on the x-axis from 0 to 1, posterior on the y-axis, colored by tester). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-7-answer
+#| echo: true
+#| fig-alt: "Line plot of marginal posterior probability against bug detection probability p from 0 to 1 for Tester 1 (20 bugs) and Tester 2 (15 bugs). Tester 2 peaks higher near 0.107 at p = 0.14, while Tester 1 peaks near 0.083 at p = 0.20 and extends further right toward p = 0.50, with broad overlap between 0.06 and 0.35."
+bind_rows(
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = p1) |>
+    rename(p = p1) |>
+    mutate(tester = "Tester 1 (20 bugs)"),
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = p2) |>
+    rename(p = p2) |>
+    mutate(tester = "Tester 2 (15 bugs)")
+) |>
+  ggplot(aes(x = p, y = posterior, color = tester)) +
+  geom_line()
+```
+
+###
+
+Both marginal curves equal zero at `p = 0` and drop near zero above `p = 0.60`, peaking at `p = 0.20` (`0.083`) for Tester 1 and `p = 0.14` (`0.107`) for Tester 2. Notice the shared left tail between `p = 0.06` and `p = 0.10`: whenever both testers catch fewer than 10% of bugs, total bug count `N` must exceed `200`.
+
+### Exercise 8
+
+Replace the plot in the working chunk with a two-row table comparing the posterior of `N` under known detection rates (`p1 = 0.20, p2 = 0.15`) against the marginal posterior of `N` from `bug_joint`, reporting `assumption`, `map_N`, `mean_N`, `sd_N`, `ci_90_low`, `ci_90_high`, and `prob_gt_150` (the probability that `N > 150`), rounding `mean_N` and `sd_N` to 1 decimal place and `prob_gt_150` to 3 decimal places. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-8
+#| echo: false
+learnr2::question(
+  "Replace the plot in the working chunk with a two-row table comparing the posterior of N under known detection rates (p1 = 0.20, p2 = 0.15) against the marginal posterior of N from bug_joint, reporting assumption, map_N, mean_N, sd_N, ci_90_low, ci_90_high, and prob_gt_150 (the probability that N > 150), rounding mean_N and sd_N to 1 decimal place and prob_gt_150 to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-8-answer
+#| echo: true
+bind_rows(
+  tibble(N = seq(32, 347, by = 5)) |>
+    mutate(
+      posterior = dbinom(20, size = N, prob = 0.20) *
+        dbinom(3, size = 20, prob = 0.15) *
+        dbinom(12, size = N - 20, prob = 0.15),
+      posterior = posterior / sum(posterior),
+      assumption = "Known rates (p1 = 0.20, p2 = 0.15)"
+    ),
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(assumption = "Unknown rates (three-parameter)")
+) |>
+  arrange(assumption, N) |>
+  mutate(cdf = cumsum(posterior), .by = assumption) |>
+  summarise(
+    map_N = N[which.max(posterior)],
+    mean_N = round(sum(N * posterior), 1),
+    sd_N = round(sqrt(sum((N - sum(N * posterior))^2 * posterior)), 1),
+    ci_90_low = N[which(cdf >= 0.05)[1]],
+    ci_90_high = N[which(cdf >= 0.95)[1]],
+    prob_gt_150 = round(sum(posterior[N > 150]), 3),
+    .by = assumption
+  ) |>
+  kable()
+```
+
+###
+
+Propagating uncertainty in `(p1, p2)` shifts the marginal mode down to `72` yet lifts `mean_N` from `102.0` to `105.8`, more than triples `sd_N` from `14.8` to `50.0`, widens the 90% credible interval from `77–127` to `52–207`, and raises `P(N > 150)` from `0.003` to `0.152`.
+
+### Exercise 9
+
+Because only `3` overlapping bugs anchor the right tail of `N`, audit how sensitive that tail is to the uniform prior ceiling. Replace the code in the working chunk to evaluate the three-parameter marginal posterior of `N` under three uniform ceilings—`upper_N = c(247, 347, 497)` (each starting at `32` in steps of `5`, with `51` grid points for `p1` and `p2`)—reporting `upper_N`, `mean_N` (rounded to 1 decimal place), `ci_90_low`, `ci_90_high`, and the posterior mass `prob_at_ceiling` sitting on `N == upper_N` (rounded to 5 decimal places). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: the-lincoln-index-problem-9
+#| echo: false
+learnr2::question(
+  "Because only 3 overlapping bugs anchor the right tail of N, audit how sensitive that tail is to the uniform prior ceiling. Replace the code in the working chunk to evaluate the three-parameter marginal posterior of N under three uniform ceilings—upper_N = c(247, 347, 497) (each starting at 32 in steps of 5, with 51 grid points for p1 and p2)—reporting upper_N, mean_N (rounded to 1 decimal place), ci_90_low, ci_90_high, and the posterior mass prob_at_ceiling sitting on N == upper_N (rounded to 5 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-9-answer
+#| echo: true
+map(c(247, 347, 497), \(hi) {
+  expand_grid(
+    N = seq(32, hi, by = 5),
+    p1 = seq(0, 1, length.out = 51),
+    p2 = seq(0, 1, length.out = 51)
+  ) |>
+    mutate(
+      likelihood = dbinom(20, size = N, prob = p1) *
+        dbinom(3, size = 20, prob = p2) *
+        dbinom(12, size = N - 20, prob = p2),
+      posterior = likelihood / sum(likelihood)
+    ) |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    arrange(N) |>
+    mutate(cdf = cumsum(posterior)) |>
+    summarise(
+      upper_N = hi,
+      mean_N = round(sum(N * posterior), 1),
+      ci_90_low = N[which(cdf >= 0.05)[1]],
+      ci_90_high = N[which(cdf >= 0.95)[1]],
+      prob_at_ceiling = round(posterior[n()], 5)
+    )
+}) |>
+  list_rbind() |>
+  kable()
+```
+
+###
+
+Capping the grid at `247` truncates an active upper tail (`prob_at_ceiling = 0.00241`) and pulls `ci_90_high` down to `187`, whereas iterating across `347` and `497` with **[purrr](https://purrr.tidyverse.org/)** moves the 90% interval only from `52–207` to `52–217` as ceiling mass drops from `0.00057` to `0.00010`.
+
+### Exercise 10
+
+Replace the sensitivity table in the working chunk with a line plot comparing the posterior distribution of `N` across `seq(32, 347, by = 5)` for `"Known Rates (p1 = 0.20, p2 = 0.15)"` and `"Unknown Rates (Three-Parameter)"`, with `N` on the x-axis, `posterior` on the y-axis, and lines colored by `assumption`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-lincoln-index-problem-10
+#| echo: false
+learnr2::question(
+  "Replace the sensitivity table in the working chunk with a line plot comparing the posterior distribution of N across seq(32, 347, by = 5) for \"Known Rates (p1 = 0.20, p2 = 0.15)\" and \"Unknown Rates (Three-Parameter)\", with N on the x-axis, posterior on the y-axis, and lines colored by assumption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-10-answer
+#| echo: true
+#| fig-alt: "Line plot of posterior probability against total software bugs N from 32 to 347 for two models. Known Rates (p1 = 0.20, p2 = 0.15) forms a tall narrow bell peaking near 0.135 at N = 102, whereas Unknown Rates (Three-Parameter) peaks lower near 0.064 at N = 72 and stretches a long right tail past N = 200."
+bind_rows(
+  tibble(N = seq(32, 347, by = 5)) |>
+    mutate(
+      posterior = dbinom(20, size = N, prob = 0.20) *
+        dbinom(3, size = 20, prob = 0.15) *
+        dbinom(12, size = N - 20, prob = 0.15),
+      posterior = posterior / sum(posterior),
+      assumption = "Known Rates (p1 = 0.20, p2 = 0.15)"
+    ),
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(assumption = "Unknown Rates (Three-Parameter)")
+) |>
+  ggplot(aes(x = N, y = posterior, color = assumption)) +
+  geom_line()
+```
+
+###
+
+Fixing `(p1, p2)` concentrates `13.5%` of probability at `N = 102` and drops near zero past `N = 160`. Integrating over unknown detection rates cuts the peak height to `6.4%` at `N = 72` and stretches a heavy upper tail past `N = 200` where both testers happened to miss most bugs.
+
+### Exercise 11
+
+Improve the bug-count posterior plot. Add points on each 5-bug grid step, format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating how unknown tester detection rates widen the 90% credible interval from `77–127` to `52–207` bugs, and a caption naming the tester bug counts and source. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: the-lincoln-index-problem-11
+#| echo: false
+learnr2::question(
+  "Improve the bug-count posterior plot. Add points on each 5-bug grid step, format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating how unknown tester detection rates widen the 90% credible interval from 77-127 to 52-207 bugs, and a caption naming the tester bug counts and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: the-lincoln-index-problem-11-answer
+#| echo: true
+#| fig-alt: "Polished line and point chart comparing posterior probability (formatted as percentages) across software bug counts N from 32 to 347 under Known Rates (p1 = 0.20, p2 = 0.15) and Unknown Rates (Three-Parameter). Unknown detection rates widen the 90% credible interval from 77-127 to 52-207 bugs and shift the posterior mean from 102.0 to 105.8."
+bind_rows(
+  tibble(N = seq(32, 347, by = 5)) |>
+    mutate(
+      posterior = dbinom(20, size = N, prob = 0.20) *
+        dbinom(3, size = 20, prob = 0.15) *
+        dbinom(12, size = N - 20, prob = 0.15),
+      posterior = posterior / sum(posterior),
+      assumption = "Known Rates (p1 = 0.20, p2 = 0.15)"
+    ),
+  bug_joint |>
+    summarise(posterior = sum(posterior), .by = N) |>
+    mutate(assumption = "Unknown Rates (Three-Parameter)")
+) |>
+  ggplot(aes(x = N, y = posterior, color = assumption)) +
+  geom_line(linewidth = 0.7) +
+  geom_point(size = 1.3) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Software Bug Count Under Known and Unknown Tester Skill",
+    subtitle = "Uncertain detection rates widen the 90% credible interval from 77-127 to 52-207 bugs (mean 105.8)",
+    x = "Total Bugs in Program (N)",
+    y = "Posterior Probability (per 5-Bug Step)",
+    color = NULL,
+    caption = "Tester 1 found 20 bugs, Tester 2 found 15 bugs, with 3 bugs in common (32 distinct bugs)\nSource: Think Bayes (2nd ed.), Chapter 15 Lincoln index problem"
+  )
+```
+
+###
+
+Although the classical Lincoln index (`100`) and the three-parameter posterior mean (`105.8`) agree that roughly 70 bugs remain hidden, only the full joint model shows that anywhere from `20` to `175` undiscovered bugs (`52 - 32` to `207 - 32`) remain plausible at the 90% level. Epidemiologists apply this same multi-list framework to incomplete laboratory, hospital, and survey registries to estimate hidden disease outbreaks ([Chao 2001](https://doi.org/10.1198/108571101750524670)).
+
+## Summary
+
+This tutorial covered [Chapter 15: Mark and Recapture](https://allendowney.github.io/ThinkBayes2/chap15.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate unknown population sizes from mark-and-recapture samples using a one-parameter hypergeometric update, a two-parameter binomial capture-recapture model, and a three-parameter Lincoln index grid with distinct detection rates.
+
+The problems in this tutorial are examples of [mark and recapture](https://en.wikipedia.org/wiki/Mark_and_recapture) experiments, which originated in ecology to estimate animal populations and also apply to software engineering and epidemiology. Along the way, two generalizations of the binomial model did the core probability work: the hypergeometric distribution draws samples from a finite population without replacement, and the multinomial distribution counts outcomes across more than two categories.
+
+For the field study behind the grizzly bear hair-snag survey, read Garth Mowat and Curtis Strobeck's 2000 article, ["Estimating Population Size of Grizzly Bears Using Hair Capture, DNA Profiling, and Mark-Recapture Analysis"](https://doi.org/10.2307/3802989). For multi-list capture-recapture models in epidemiology, read Anne Chao's 2001 review, ["An Overview of Closed Capture-Recapture Models"](https://doi.org/10.1198/108571101750524670).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/mark-and-recapture/blob/main/analysis.qmd
+```
+
+###
+
+Every capture-recapture model here assumed equal vulnerability across individuals: every bear was equally attracted to scent lures and every software bug was equally easy to trigger. When some bugs or animals are systematically harder to detect, simple two-sample overlap underestimates total population size because both samples disproportionately catch the easy ones.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/mark-and-recapture/
+```
+
+###
+
+Moving from one parameter (`451` rows) to two (`45,100` rows) and three (`166,464` rows) showed both the power of joint Bayesian grids and their dimensional limit, setting the stage for regression and sampling methods in subsequent chapters.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "mark-and-recapture")
+```

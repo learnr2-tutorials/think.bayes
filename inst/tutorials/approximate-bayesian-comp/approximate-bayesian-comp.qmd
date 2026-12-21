@@ -1,0 +1,1356 @@
+---
+title: "Approximate Bayesian Computation"
+subtitle: "Estimating kidney tumor age from serial CT growth rates and brewer's yeast concentration from diluted cell counts by forward simulation."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 20
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(knitr)
+library(scales)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 20: Approximate Bayesian Computation](https://allendowney.github.io/ThinkBayes2/chap20.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate posterior distributions without a closed-form likelihood by simulating kidney tumor growth from clinical scan rates and modeling serial dilution errors in brewer's yeast cell counts. The book's code is in Python. These tutorials do the same analyses in R.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `approximate-bayesian-comp`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"Approximate Bayesian Computation"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named approximate-bayesian-comp. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"Approximate Bayesian Computation\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer → Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+Approximate Bayesian Computation (ABC) is a simulation-based method of last resort for complex problems where writing down an exact likelihood function is impractical. Whenever we can simulate how hypothetical parameter values generate observations, we can infer the parameters from the simulations that match the observed data.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[knitr](https://yihui.org/knitr/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, knitr, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(knitr)
+library(scales)
+```
+
+###
+
+In November 2011, a retired service member diagnosed with Stage IV kidney cancer (`15.5` cm by `15` cm, Grade II) asked on an online statistics forum how likely it was that his tumor had formed before he retired from the military `9.0` years earlier. Veterans qualify for different disability benefits when it is "more likely than not" — a probability above `50%` — that a condition began during military service.
+
+## Simulating tumor growth
+
+Because renal tumors grow slowly and often cause no early symptoms, physicians sometimes monitor untreated tumors across repeated CT scans. Using growth rates measured by [Zhang et al. (2009)](https://pubs.rsna.org/doi/full/10.1148/radiol.2501071712) in *Radiology*, we can simulate hypothetical tumor trajectories forward in time and condition on observed size to estimate a tumor's age.
+
+### Exercise 1
+
+Start with a deterministic baseline assuming a spherical tumor, $V = \frac{4}{3}\pi (d / 2)^3$, growing at Zhang et al.'s median volume doubling time of `811` days (`365 / 811` doublings per year). Start a new chunk in `analysis.qmd` that defines `calc_volume(diameter)` and `calc_diameter(volume)`, then displays a one-row formatted table (`digits = 3`) for a `1` cm tumor growing over `9.0` years with initial volume `v1`, annual reciprocal doubling time `rdt`, total `doublings`, final volume `v2` (`v1 * 2^doublings`), and final diameter `d2`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-1
+#| echo: false
+learnr2::question(
+  "Start with a deterministic baseline assuming a spherical tumor, V = (4/3) * pi * (d/2)^3, growing at Zhang et al.'s median volume doubling time of 811 days (365 / 811 doublings per year). Start a new chunk in analysis.qmd that defines calc_volume(diameter) and calc_diameter(volume), then displays a one-row formatted table (digits = 3) for a 1 cm tumor growing over 9.0 years with initial volume v1, annual reciprocal doubling time rdt, total doublings, final volume v2 (v1 * 2^doublings), and final diameter d2. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-1-answer
+#| echo: true
+calc_volume <- function(diameter) {
+  (4 * pi / 3) * (diameter / 2)^3
+}
+
+calc_diameter <- function(volume) {
+  2 * (3 * volume / (4 * pi))^(1 / 3)
+}
+
+tibble(
+  v1 = calc_volume(1),
+  rdt = 365 / 811,
+  doublings = 9.0 * rdt,
+  v2 = v1 * 2^doublings,
+  d2 = calc_diameter(v2)
+) |>
+  kable(digits = 3)
+```
+
+###
+
+Even if the tumor had already been `1` cm across at retirement, `4.051` volume doublings over `9` years at the median rate (`0.450` doublings per year) multiply volume from `0.524` to `8.676` $\text{cm}^3$ while raising diameter only to `2.549` cm because diameter scales with the cube root of volume. Reaching `15` cm within `9` years would require sustained growth far faster than the median.
+
+### Exercise 2
+
+Zhang et al. express growth rates as *reciprocal doubling time* (`RDT`), measured in volume doublings per year: `RDT = 1` doubles volume in a year, `RDT = 2` quadruples it, and `RDT = -1` halves it. Figure 3 of their study groups `53` untreated patients into integer `rdt_bin` values from `-1` to `5` with counts `c(2, 29, 11, 6, 3, 1, 1)`.
+
+Replace the table at the bottom of that chunk with a seven-row table (`digits = 3`) showing `rdt_bin`, `patients`, normalized proportion `prob`, and the annual volume multiplier `vol_factor` ($2^{\text{RDT}}$). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-2
+#| echo: false
+learnr2::question(
+  "Zhang et al. express growth rates as reciprocal doubling time (RDT), measured in volume doublings per year: RDT = 1 doubles volume in a year, RDT = 2 quadruples it, and RDT = -1 halves it. Figure 3 of their study groups 53 untreated patients into integer rdt_bin values from -1 to 5 with counts c(2, 29, 11, 6, 3, 1, 1). Replace the table at the bottom of that chunk with a seven-row table (digits = 3) showing rdt_bin, patients, normalized proportion prob, and the annual volume multiplier vol_factor (2^rdt_bin). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-2-answer
+#| echo: true
+tibble(
+  rdt_bin = -1:5,
+  patients = c(2, 29, 11, 6, 3, 1, 1)
+) |>
+  mutate(
+    prob = patients / sum(patients),
+    vol_factor = 2^rdt_bin
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+More than half of the `53` tumors (`54.7%`) sit in the `0` bin and `2` tumors (`3.8%`) shrank between scans (`vol_factor = 0.500`). At the upper tail, one rapid grower near `5` doublings per year multiplies its volume `32`-fold annually, showing why a realistic model must sample from the full empirical spread of rates.
+
+### Exercise 3
+
+Figure 4 of Zhang et al. (2009) plots individual RDT values for all `53` patients, digitized in the chapter as:
+
+```default
+5.089, 3.572, 3.242, 2.642, 1.982, 1.847, 1.908, 1.798, 1.798,
+1.761, 2.703, -0.416, 0.024, 0.869, 0.746, 0.257, 0.269, 0.086,
+0.086, 1.321, 1.052, 1.076, 0.758, 0.587, 0.367, 0.416, 0.073,
+0.538, 0.281, 0.122, -0.869, -1.431, 0.012, 0.037, -0.135, 0.122,
+0.208, 0.245, 0.404, 0.648, 0.673, 0.673, 0.563, 0.391, 0.049,
+0.538, 0.514, 0.404, 0.404, 0.330, -0.061, 0.538, 0.306
+```
+
+Keep `calc_volume()` and `calc_diameter()` in that chunk, store those `53` measurements in a numeric vector `rdt_sample`, and display a one-row summary table (`digits = 3`) with `n`, `min_rdt`, `median_rdt`, `mean_rdt`, `max_rdt`, and the count of negative values `n_shrinking`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-3
+#| echo: false
+learnr2::question(
+  "Keep calc_volume() and calc_diameter() in that chunk, store the 53 RDT measurements from Figure 4 of Zhang et al. (2009) in a numeric vector rdt_sample, and display a one-row summary table (digits = 3) with n, min_rdt, median_rdt, mean_rdt, max_rdt, and the count of negative values n_shrinking. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-3-answer
+#| echo: true
+rdt_sample <- c(
+  5.089,  3.572,  3.242,  2.642,  1.982,  1.847,  1.908,  1.798,
+  1.798,  1.761,  2.703, -0.416,  0.024,  0.869,  0.746,  0.257,
+  0.269,  0.086,  0.086,  1.321,  1.052,  1.076,  0.758,  0.587,
+  0.367,  0.416,  0.073,  0.538,  0.281,  0.122, -0.869, -1.431,
+  0.012,  0.037, -0.135,  0.122,  0.208,  0.245,  0.404,  0.648,
+  0.673,  0.673,  0.563,  0.391,  0.049,  0.538,  0.514,  0.404,
+  0.404,  0.330, -0.061,  0.538,  0.306
+)
+
+tibble(rdt = rdt_sample) |>
+  summarize(
+    n = n(),
+    min_rdt = min(rdt),
+    median_rdt = median(rdt),
+    mean_rdt = mean(rdt),
+    max_rdt = max(rdt),
+    n_shrinking = sum(rdt < 0)
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Strong right skew up to `5.089` doublings per year pulls `mean_rdt` (`0.781`) nearly twice as high as `median_rdt` (`0.416`). Exactly `5` of the `53` tumors (`9.4%`) recorded negative apparent growth between `-1.431` and `-0.061`, reflecting either genuine regression or CT measurement noise.
+
+### Exercise 4
+
+To draw smooth continuous growth rates rather than only the `53` observed values, estimate a kernel density across `201` equally spaced points from `-2` to `6`. Update that chunk so it builds a tibble `pmf_rdt` from base **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** `density(rdt_sample, from = -2, to = 6, n = 201)` with columns `rdt`, normalized probability `prob`, and cumulative sum `cdf`, then displays a one-row summary (`digits = 3`) with the grid `median_rdt` (first `rdt` where `cdf >= 0.5`), `median_doubling_days` (`365 / median_rdt`), and `prob_negative` (`rdt < 0`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-4
+#| echo: false
+learnr2::question(
+  "Update that chunk so it builds a tibble pmf_rdt from density(rdt_sample, from = -2, to = 6, n = 201) with columns rdt, normalized probability prob, and cumulative sum cdf, then displays a one-row summary (digits = 3) with the grid median_rdt (first rdt where cdf >= 0.5), median_doubling_days (365 / median_rdt), and prob_negative (rdt < 0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-4-answer
+#| echo: true
+kde_rdt <- density(rdt_sample, from = -2, to = 6, n = 201)
+
+pmf_rdt <- tibble(rdt = kde_rdt$x, dens = kde_rdt$y) |>
+  mutate(
+    prob = dens / sum(dens),
+    cdf = cumsum(prob)
+  )
+
+pmf_rdt |>
+  summarize(
+    median_rdt = rdt[which(cdf >= 0.5)[1]],
+    median_doubling_days = 365 / median_rdt,
+    prob_negative = sum(prob[rdt < 0])
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Gaussian kernel smoothing spreads probability across the `201` grid points in steps of `0.04`, yielding a median rate of `0.480` doublings per year (`760.417` days per doubling, close to the paper's `811` days) and a `17.3%` chance of drawing a negative growth step because the dense cluster of slow growers near `0` spills slightly below zero.
+
+### Exercise 5
+
+Following the chapter, simulate tumor growth in steps of `interval = 245 / 365` years (`245` days, the median scan interval in Zhang et al.) starting from `min_diameter = 0.3` cm — since carcinomas smaller than `0.3` cm typically lack the blood supply needed for rapid invasive growth — until volume exceeds a `max_diameter = 20` cm sphere.
+
+In that chunk, define `simulate_growth(pmf_rdt)` so that each interval draws one `rdt` weighted by `pmf_rdt$prob`, increments `age` by `245 / 365`, and multiplies `volume` by `2^(rdt * interval)`, returning a tibble of `age`, `volume`, and `diameter`. Test it with `set.seed(1)` by printing its first `3` rows and last `3` rows stacked with a `part` label (`digits = 3`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-5
+#| echo: false
+learnr2::question(
+  "In that chunk, define simulate_growth(pmf_rdt) starting at age = 0 and min_diameter = 0.3 cm and stepping in intervals of 245 / 365 years until volume exceeds a max_diameter = 20 cm sphere, returning a tibble of age, volume, and diameter. Test it with set.seed(1) by printing its first 3 rows and last 3 rows stacked with a part label (digits = 3). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-5-answer
+#| echo: true
+simulate_growth <- function(pmf_rdt, interval = 245 / 365,
+                            min_diameter = 0.3, max_diameter = 20) {
+  v0 <- calc_volume(min_diameter)
+  vmax <- calc_volume(max_diameter)
+  age <- 0
+  volume <- v0
+  ages <- age
+  volumes <- volume
+  while (volume <= vmax) {
+    rdt <- sample(pmf_rdt$rdt, size = 1, prob = pmf_rdt$prob)
+    age <- age + interval
+    volume <- volume * 2^(rdt * interval)
+    ages <- c(ages, age)
+    volumes <- c(volumes, volume)
+  }
+  tibble(age = ages, volume = volumes, diameter = calc_diameter(volumes))
+}
+
+set.seed(1)
+one_sim <- simulate_growth(pmf_rdt)
+
+bind_rows(
+  one_sim |> slice_head(n = 3) |> mutate(part = "First 3 steps", .before = 1),
+  one_sim |> slice_tail(n = 3) |> mutate(part = "Last 3 steps", .before = 1)
+) |>
+  kable(digits = 3)
+```
+
+###
+
+This simulated tumor took `45` intervals (`30.205` years) to grow from `0.300` cm (`0.014` $\text{cm}^3$) past the `20` cm threshold (`4,188.8` $\text{cm}^3$), ending at `22.503` cm. Diameter crept up by just `0.059` cm across the opening `1.342` years, then jumped by `5.053` cm across the final `1.342` years as exponential volume growth compounded.
+
+### Exercise 6
+
+Delete the `one_sim` test at the bottom of that first chunk so it holds only `calc_volume()`, `calc_diameter()`, `rdt_sample`, `pmf_rdt`, and `simulate_growth()`. Start a new working chunk in `analysis.qmd` that sets `set.seed(1)`, simulates `101` tumors stacked into `sims` with `sim_id` from `1` to `101`, and prints a one-row summary (`digits = 2`) with `n_tumors`, `total_rows`, `min_final_age`, `median_final_age`, and `max_final_age`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-6
+#| echo: false
+learnr2::question(
+  "Delete the one_sim test at the bottom of that first chunk so it holds only calc_volume(), calc_diameter(), rdt_sample, pmf_rdt, and simulate_growth(). Start a new working chunk in analysis.qmd that sets set.seed(1), simulates 101 tumors stacked into sims with sim_id from 1 to 101, and prints a one-row summary (digits = 2) with n_tumors, total_rows, min_final_age, median_final_age, and max_final_age. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-6-answer
+#| echo: true
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+sims |>
+  summarize(final_age = max(age), .by = sim_id) |>
+  summarize(
+    n_tumors = n(),
+    total_rows = nrow(sims),
+    min_final_age = min(final_age),
+    median_final_age = median(final_age),
+    max_final_age = max(final_age)
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+Iterating with **[purrr](https://purrr.tidyverse.org/)** stacks `3,796` simulated scan intervals across all `101` hypothetical tumors. Terminal age past `20` cm ranges from `11.41` years for the fastest lucky streak of draws to `39.60` years for the slowest, centered at a median of `24.84` years.
+
+### Exercise 7
+
+Together, the `101` simulated trajectories form an implicit joint distribution of tumor age and diameter: slicing at a given age yields size conditioned on age, while interpolating where each trajectory crosses `15` cm yields age conditioned on size. Replace the summary at the bottom of the working chunk so that, for each `sim_id` in `sims`, it linearly interpolates `age` at `diameter = 15` (`approx(diameter, age, xout = 15, ties = "ordered")$y`) and prints a one-row table (`digits = 2`) with `min_age`, `median_age`, `ci_90_low` (`5th` percentile), `ci_90_high` (`95th` percentile), `max_age`, and `prob_over_9` (`age_15 > 9`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-7
+#| echo: false
+learnr2::question(
+  "Replace the summary at the bottom of the working chunk so that, for each sim_id in sims, it linearly interpolates age at diameter = 15 (approx(diameter, age, xout = 15, ties = \"ordered\")$y) and prints a one-row table (digits = 2) with min_age, median_age, ci_90_low (5th percentile), ci_90_high (95th percentile), max_age, and prob_over_9 (age_15 > 9). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-7-answer
+#| echo: true
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+sims |>
+  summarize(
+    age_15 = approx(diameter, age, xout = 15, ties = "ordered")$y,
+    .by = sim_id
+  ) |>
+  summarize(
+    min_age = min(age_15),
+    median_age = median(age_15),
+    ci_90_low = quantile(age_15, 0.05),
+    ci_90_high = quantile(age_15, 0.95),
+    max_age = max(age_15),
+    prob_over_9 = mean(age_15 > 9)
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+For a `15` cm spherical tumor, the median age is `22.07` years with a 90% credible interval from `13.64` to `32.31` years, and even the single fastest trajectory took `10.26` years (`prob_over_9 = 1.00`). Notice that we answered a Bayesian inverse question without specifying an explicit prior on age or deriving a likelihood formula, because counting simulated paths plays the exact role of a joint probability table.
+
+### Exercise 8
+
+A tumor measuring `15.5` by `15` cm on a scan may be relatively flat rather than spherical, holding only as much tissue as a `6` cm sphere. Modify the working chunk so it interpolates tumor age across four target diameters — `4`, `6`, `8`, and `15` cm — for all `101` trajectories in `sims`, printing a four-row table (`digits = 2`) with `target_cm`, `median_age`, `ci_90_low`, `ci_90_high`, and `prob_over_9_yrs`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-8
+#| echo: false
+learnr2::question(
+  "Modify the working chunk so it interpolates tumor age across four target diameters - 4, 6, 8, and 15 cm - for all 101 trajectories in sims, printing a four-row table (digits = 2) with target_cm, median_age, ci_90_low, ci_90_high, and prob_over_9_yrs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-8-answer
+#| echo: true
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+expand_grid(sim_id = 1:101, target_cm = c(4, 6, 8, 15)) |>
+  left_join(sims, by = "sim_id", relationship = "many-to-many") |>
+  summarize(
+    est_age = approx(diameter, age, xout = unique(target_cm), ties = "ordered")$y,
+    .by = c(sim_id, target_cm)
+  ) |>
+  summarize(
+    median_age = median(est_age),
+    ci_90_low = quantile(est_age, 0.05),
+    ci_90_high = quantile(est_age, 0.95),
+    prob_over_9_yrs = mean(est_age > 9),
+    .by = target_cm
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+Even if flattening shrinks the tumor's equivalent spherical diameter from `15` cm down to `6` cm, its median age is still `16.86` years and `96%` of simulated trajectories (`prob_over_9_yrs = 0.96`) formed more than `9` years before detection. When the chapter also added `0.5` serial correlation between consecutive growth intervals so fast-growing tumors stayed fast, a `6` cm equivalent tumor still exceeded `9` years of age about `95%` of the time.
+
+### Exercise 9
+
+To trace the full cumulative distribution functions (CDFs) of tumor age across sizes, modify the working chunk to evaluate the empirical CDF $P(\text{Age} \le t)$ at `landmark_yr = c(9, 15, 20, 25, 30)` for `4`, `8`, and `15` cm tumors, reshaped with **[tidyr](https://tidyr.tidyverse.org/)** into columns `landmark_yr`, `cdf_4`, `cdf_8`, and `cdf_15` (`digits = 3`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-9
+#| echo: false
+learnr2::question(
+  "Modify the working chunk to evaluate the empirical CDF P(Age <= t) at landmark_yr = c(9, 15, 20, 25, 30) for 4, 8, and 15 cm tumors, reshaped into columns landmark_yr, cdf_4, cdf_8, and cdf_15 (digits = 3). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-9-answer
+#| echo: true
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+ages_by_size <- expand_grid(sim_id = 1:101, target_cm = c(4, 8, 15)) |>
+  left_join(sims, by = "sim_id", relationship = "many-to-many") |>
+  summarize(
+    est_age = approx(diameter, age, xout = unique(target_cm), ties = "ordered")$y,
+    .by = c(sim_id, target_cm)
+  )
+
+expand_grid(landmark_yr = c(9, 15, 20, 25, 30), target_cm = c(4, 8, 15)) |>
+  left_join(ages_by_size, by = "target_cm", relationship = "many-to-many") |>
+  summarize(
+    cdf = mean(est_age <= unique(landmark_yr)),
+    .by = c(landmark_yr, target_cm)
+  ) |>
+  pivot_wider(names_from = target_cm, values_from = cdf, names_prefix = "cdf_") |>
+  kable(digits = 3)
+```
+
+###
+
+Each doubling of diameter from `4` to `8` cm and nearly again to `15` cm multiplies spherical volume eightfold ($2^3$), shifting the entire age CDF rightward by roughly `4` years per step. By `20` years of age, `88.1%` of simulated trajectories have reached `4` cm and `61.4%` have reached `8` cm, whereas only `38.6%` have reached `15` cm.
+
+### Exercise 10
+
+Replace the table in the working chunk with a **[ggplot2](https://ggplot2.tidyverse.org/)** line chart of all `101` simulated trajectories in `sims` (`set.seed(1)`), mapping `age` to the x-axis and `diameter` to a base-10 logarithmic y-axis grouped by `sim_id` with semi-transparent lines, and adding horizontal dotted reference lines at `4`, `8`, and `15` cm. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulating-tumor-growth-10
+#| echo: false
+learnr2::question(
+  "Replace the table in the working chunk with a line chart of all 101 simulated trajectories in sims (set.seed(1)), mapping age to the x-axis and diameter to a base-10 logarithmic y-axis grouped by sim_id with semi-transparent lines, and adding horizontal dotted reference lines at 4, 8, and 15 cm. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-10-answer
+#| echo: true
+#| fig-alt: "Spaghetti line chart of 101 simulated kidney tumor growth curves with tumor age in years on the x-axis and diameter on a logarithmic y-axis, crossed by dotted horizontal lines at 4, 8, and 15 cm. Curves start together at 0.3 cm and fan out upward, crossing the 15 cm line between about 10 and 37 years."
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+sims |>
+  ggplot(aes(x = age, y = diameter, group = sim_id)) +
+  geom_hline(yintercept = c(4, 8, 15), linetype = "dotted", linewidth = 0.7) +
+  geom_line(alpha = 0.3, color = "#d95f02", linewidth = 0.4) +
+  scale_y_log10()
+```
+
+###
+
+On a logarithmic diameter axis, constant-rate volume doubling becomes a straight upward line, while random draws from `pmf_rdt` make individual trajectories zig-zag and fan apart over decades. Reading horizontally along any dotted diameter line shows the spread of ages at which simulated tumors reach that size.
+
+### Exercise 11
+
+Improve the growth-trajectory plot. Add a dashed vertical reference line at `9` years (time since military retirement), cap the logarithmic y-axis to `0.3` through `20` cm with explicit breaks at `0.3`, `1`, `2`, `4`, `8`, and `15` cm formatted with `" cm"` suffixes, apply `theme_minimal()`, and add a Title Case title, human-readable axis labels, a subtitle stating the main finding for a `15` cm tumor, and a caption crediting Zhang et al. (2009). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: simulating-tumor-growth-11
+#| echo: false
+learnr2::question(
+  "Improve the growth-trajectory plot. Add a dashed vertical reference line at 9 years (time since military retirement), cap the logarithmic y-axis to 0.3 through 20 cm with explicit breaks at 0.3, 1, 2, 4, 8, and 15 cm formatted with \" cm\" suffixes, apply theme_minimal(), and add a Title Case title, human-readable axis labels, a subtitle stating the main finding for a 15 cm tumor, and a caption crediting Zhang et al. (2009). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: simulating-tumor-growth-11-answer
+#| echo: true
+#| fig-alt: "Polished logarithmic line chart of 101 simulated renal tumor trajectories from 0.3 cm to 20 cm over 0 to 40 years, with dotted horizontal lines at 4, 8, and 15 cm and a dashed vertical line at the 9-year retirement mark. Every single trajectory crosses 15 cm to the right of 9 years, with a median age of 22.1 years and a 90% credible interval from 13.6 to 32.3 years."
+set.seed(1)
+sims <- map(1:101, \(id) {
+  simulate_growth(pmf_rdt) |>
+    mutate(sim_id = id, .before = 1)
+}) |>
+  list_rbind()
+
+sims |>
+  ggplot(aes(x = age, y = diameter, group = sim_id)) +
+  geom_vline(xintercept = 9, linetype = "dashed", color = "gray35", linewidth = 0.7) +
+  geom_hline(yintercept = c(4, 8, 15), linetype = "dotted", color = "gray30", linewidth = 0.6) +
+  geom_line(alpha = 0.35, color = "#d95f02", linewidth = 0.4) +
+  scale_y_log10(
+    breaks = c(0.3, 1, 2, 4, 8, 15),
+    labels = label_number(suffix = " cm")
+  ) +
+  coord_cartesian(ylim = c(0.3, 20)) +
+  theme_minimal() +
+  labs(
+    title = "Simulated Renal Tumor Diameter by Age Across 101 Growth Paths",
+    subtitle = "Every simulated 15 cm tumor is older than the 9-year retirement gap (median 22.1 years, 90% CI 13.6 to 32.3)",
+    x = "Tumor Age (years)",
+    y = "Tumor Diameter (log scale)",
+    caption = "101 stochastic trajectories from 0.3 cm in 245-day steps, dashed line at 9-year retirement mark\nSource: Growth rates from Zhang et al. (2009), Radiology 250(1), 137-144"
+  )
+```
+
+###
+
+Framing the y-axis with `coord_cartesian(ylim = c(0.3, 20))` zooms to the `0.3` to `20` cm range without dropping each trajectory's final overshoot step above `20` cm. Along the `15` cm line, the empty gap to the left of the dashed `9`-year mark makes the veteran's service-connection case clear at a glance.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Add kidney tumor growth simulation
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: simulating-tumor-growth-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Add kidney tumor growth simulation In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9c4e1b2 (HEAD -> main, origin/main) Add kidney tumor growth simulation
+4a8d0f1 Initial commit
+```
+
+###
+
+The kidney tumor simulation bypassed Bayes's Theorem by generating a joint distribution of age and size directly and slicing it at `15` cm. Standard Approximate Bayesian Computation goes one step further: it draws candidate parameters from an explicit prior, runs a mechanistic simulation of the experiment, and accepts or weights parameter draws whose simulated data match the observed measurements.
+
+## Counting cells with ABC
+
+To measure yeast concentration in a dense brewing slurry, zymurgists perform three `1:10` serial dilutions (`1` mL mixed into `9` mL of water each time, for a nominal `0.001` dilution), load a drop into a `0.0001` mL hemocytometer chamber ruled into `25` squares, and count the cells in `5` squares. Following [Cameron Davidson-Pilon's model](https://dataorigami.net/blogs/napkin-folding/bayesian-cell-counting), suppose those `5` squares contain `49` yeast cells and our prior on `conc_billions` ($10^9$ cells per mL) is $\text{Normal}(2.0, 0.4)$.
+
+### Exercise 1
+
+First compute an idealized baseline assuming zero dilution or chamber-volume error, where a slurry of `conc_billions` places an average of `(conc_billions * 1e9) * 0.001 * 0.0001 * (5 / 25)` cells into the `5` counted squares. Start a new chunk in `analysis.qmd` that updates a discrete grid of `conc_billions` from `1.0` to `3.5` by `0.01` under the $\text{Normal}(2.0, 0.4)$ prior and exact Poisson likelihood of `49` cells, printing a one-row summary (`digits = 3`) with the raw back-calculation `naive_est`, `grid_mean`, `grid_sd`, `ci_90_low`, and `ci_90_high`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-1
+#| echo: false
+learnr2::question(
+  "Start a new chunk in analysis.qmd that updates a discrete grid of conc_billions from 1.0 to 3.5 by 0.01 under the Normal(2.0, 0.4) prior and exact Poisson likelihood of 49 cells (expected count conc_billions * 1e9 * 0.001 * 0.0001 * 5 / 25), printing a one-row summary (digits = 3) with naive_est, grid_mean, grid_sd, ci_90_low, and ci_90_high. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-1-answer
+#| echo: true
+tibble(conc_billions = seq(1.0, 3.5, by = 0.01)) |>
+  mutate(
+    prior = dnorm(conc_billions, mean = 2.0, sd = 0.4),
+    expected_count = (conc_billions * 1e9) * 0.001 * 0.0001 * (5 / 25),
+    likelihood = dpois(49, lambda = expected_count),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    cdf = cumsum(posterior)
+  ) |>
+  summarize(
+    naive_est = 49 / (1e9 * 0.001 * 0.0001 * (5 / 25)),
+    grid_mean = sum(conc_billions * posterior),
+    grid_sd = sqrt(sum((conc_billions - sum(conc_billions * posterior))^2 * posterior)),
+    ci_90_low = conc_billions[which(cdf >= 0.05)[1]],
+    ci_90_high = conc_billions[which(cdf >= 0.95)[1]]
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Dividing `49` cells by the nominal `20`-picoliter inspected volume gives `2.450` billion cells/mL, which the $\text{Normal}(2.0, 0.4)$ prior pulls back to `grid_mean = 2.280` (`90%` credible interval `1.880` to `2.700`). That grid update ignores seven real laboratory errors across the three shakers, three pipette transfers, and microscope chamber.
+
+### Exercise 2
+
+In practice, the three water shakers hold independent $\text{Normal}(9.0, 0.05)$ mL volumes and the three pipetted transfers (`slurry`, `transfer1`, `transfer2`) deliver independent $\text{Normal}(1.0, 0.01)$ mL volumes, so stage $k$'s dilution ratio is $\text{transfer}_k / (\text{transfer}_k + \text{shaker}_k)$.
+
+Replace the code in that chunk so it sets `set.seed(1)`, simulates `10,000` three-stage dilutions, scales the product `d1 * d2 * d3 * 1000` (where nominal `1:1,000` dilution equals `1.0000`), and prints a one-row table (`digits = 4`) with `nominal`, `mean_dil`, `sd_dil`, `q05_dil`, and `q95_dil`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-2
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk so it sets set.seed(1), simulates 10,000 three-stage dilutions with Normal(9.0, 0.05) mL shakers and Normal(1.0, 0.01) mL transfers, scales the product d1 * d2 * d3 * 1000 (where nominal 1:1,000 dilution equals 1), and prints a one-row table (digits = 4) with nominal, mean_dil, sd_dil, q05_dil, and q95_dil. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-2-answer
+#| echo: true
+set.seed(1)
+tibble(
+  shaker1 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker2 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker3 = rnorm(10000, mean = 9.0, sd = 0.05),
+  slurry = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer1 = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer2 = rnorm(10000, mean = 1.0, sd = 0.01)
+) |>
+  mutate(
+    d1 = slurry / (slurry + shaker1),
+    d2 = transfer1 / (transfer1 + shaker2),
+    d3 = transfer2 / (transfer2 + shaker3),
+    dilution_per_1000 = d1 * d2 * d3 * 1000
+  ) |>
+  summarize(
+    nominal = 1.0,
+    mean_dil = mean(dilution_per_1000),
+    sd_dil = sd(dilution_per_1000),
+    q05_dil = quantile(dilution_per_1000, 0.05),
+    q95_dil = quantile(dilution_per_1000, 0.95)
+  ) |>
+  kable(digits = 4)
+```
+
+###
+
+Compounding six normal volume errors keeps the average dilution essentially unbiased (`0.9999` per thousand) with a `1.81%` relative standard deviation (`sd_dil = 0.0181`), spanning `0.9697` to `1.0295` per thousand across the central 90% of laboratory runs.
+
+### Exercise 3
+
+Hemocytometer chamber capacity has mean $\mu = 0.0001$ mL (`100` nanoliters) and standard deviation $\sigma = \mu / 20 = 0.000005$ mL, modeled with a strictly positive Gamma distribution (`shape = (mu / sigma)^2 = 400`, `rate = mu / sigma^2 = 4e6`). Modify that chunk (`set.seed(1)`, `10,000` runs) to add `chamber_vol` from `rgamma()` and display a one-row summary (`digits = 4`) with `mean_chamber_nl` (`chamber_vol * 1e6`), `sd_chamber_nl`, `rel_sd_dilution`, `rel_sd_chamber`, and `rel_sd_total` for the combined inspected volume `final_dilution * chamber_vol * (5 / 25)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-3
+#| echo: false
+learnr2::question(
+  "Modify that chunk (set.seed(1), 10,000 runs) to add chamber_vol from Gamma(shape = 400, rate = 4e6) and display a one-row summary (digits = 4) with mean_chamber_nl (chamber_vol * 1e6), sd_chamber_nl, rel_sd_dilution, rel_sd_chamber, and rel_sd_total for the combined inspected volume final_dilution * chamber_vol * (5 / 25). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-3-answer
+#| echo: true
+set.seed(1)
+tibble(
+  shaker1 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker2 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker3 = rnorm(10000, mean = 9.0, sd = 0.05),
+  slurry = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer1 = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer2 = rnorm(10000, mean = 1.0, sd = 0.01),
+  chamber_vol = rgamma(10000, shape = 400, rate = 4e6)
+) |>
+  mutate(
+    final_dilution = (slurry / (slurry + shaker1)) *
+      (transfer1 / (transfer1 + shaker2)) *
+      (transfer2 / (transfer2 + shaker3)),
+    chamber_nl = chamber_vol * 1e6,
+    eff_vol = final_dilution * chamber_vol * (5 / 25)
+  ) |>
+  summarize(
+    mean_chamber_nl = mean(chamber_nl),
+    sd_chamber_nl = sd(chamber_nl),
+    rel_sd_dilution = sd(final_dilution) / mean(final_dilution),
+    rel_sd_chamber = sd(chamber_vol) / mean(chamber_vol),
+    rel_sd_total = sd(eff_vol) / mean(eff_vol)
+  ) |>
+  kable(digits = 4)
+```
+
+###
+
+Chamber-depth tolerance (`rel_sd_chamber = 0.0497`, or `5.0%`) contributes nearly three times as much relative variability as all three serial dilutions combined (`0.0181`), bringing total volumetric error to `0.0531` ($\sqrt{0.0181^2 + 0.0497^2} \approx 0.0529$).
+
+### Exercise 4
+
+Complete the forward generative model in `yeast_sims` (`set.seed(1)`, `10,000` rows): draw `conc_billions` from $\text{Normal}(2.0, 0.4)$ before the seven volume variables, draw `yeast_in_chamber` from a Poisson distribution with mean `(conc_billions * 1e9) * final_dilution * chamber_vol`, and draw `count` from a Binomial distribution with `size = yeast_in_chamber` and `prob = 5 / 25`. Print a one-row prior predictive summary (`digits = 2`) with `mean_conc`, `mean_chamber`, `mean_count`, `sd_count`, and the number of exact matches `exact_49` (`count == 49`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-4
+#| echo: false
+learnr2::question(
+  "Complete the forward generative model in yeast_sims (set.seed(1), 10,000 rows): draw conc_billions from Normal(2.0, 0.4) before the seven volume variables, draw yeast_in_chamber from Poisson((conc_billions * 1e9) * final_dilution * chamber_vol), and draw count from Binomial(size = yeast_in_chamber, prob = 5 / 25). Print a one-row prior predictive summary (digits = 2) with mean_conc, mean_chamber, mean_count, sd_count, and exact_49 (count == 49). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-4-answer
+#| echo: true
+set.seed(1)
+yeast_sims <- tibble(
+  conc_billions = rnorm(10000, mean = 2.0, sd = 0.4),
+  shaker1 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker2 = rnorm(10000, mean = 9.0, sd = 0.05),
+  shaker3 = rnorm(10000, mean = 9.0, sd = 0.05),
+  slurry = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer1 = rnorm(10000, mean = 1.0, sd = 0.01),
+  transfer2 = rnorm(10000, mean = 1.0, sd = 0.01),
+  chamber_vol = rgamma(10000, shape = 400, rate = 4e6)
+) |>
+  mutate(
+    final_dilution = (slurry / (slurry + shaker1)) *
+      (transfer1 / (transfer1 + shaker2)) *
+      (transfer2 / (transfer2 + shaker3)),
+    yeast_in_chamber = rpois(
+      10000,
+      lambda = (conc_billions * 1e9) * final_dilution * chamber_vol
+    ),
+    count = rbinom(10000, size = yeast_in_chamber, prob = 5 / 25)
+  )
+
+yeast_sims |>
+  summarize(
+    mean_conc = mean(conc_billions),
+    mean_chamber = mean(yeast_in_chamber),
+    mean_count = mean(count),
+    sd_count = sd(count),
+    exact_49 = sum(count == 49)
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+Across `10,000` prior predictive experiments, an average chamber holds `199.44` cells and `5` squares average `39.82` cells (`sd_count = 10.52`). Exactly `233` simulated runs (`2.33%`) produce the observed count of `49` cells.
+
+### Exercise 5
+
+Delete the summary table at the bottom of that `yeast_sims` chunk so it only stores `yeast_sims`, and start a new working chunk for ABC inference. Filter `yeast_sims` to exact matches (`count == 49`) and display a one-row posterior summary (`digits = 3`) of `conc_billions` with `n_accepted`, `post_mean`, `post_sd`, `ci_90_low`, and `ci_90_high`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-5
+#| echo: false
+learnr2::question(
+  "Delete the summary table at the bottom of that yeast_sims chunk so it only stores yeast_sims, and start a new working chunk for ABC inference. Filter yeast_sims to exact matches (count == 49) and display a one-row posterior summary (digits = 3) of conc_billions with n_accepted, post_mean, post_sd, ci_90_low, and ci_90_high. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-5-answer
+#| echo: true
+yeast_sims |>
+  filter(count == 49) |>
+  summarize(
+    n_accepted = n(),
+    post_mean = mean(conc_billions),
+    post_sd = sd(conc_billions),
+    ci_90_low = quantile(conc_billions, 0.05),
+    ci_90_high = quantile(conc_billions, 0.95)
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Selecting only the `233` simulations where `count == 49` shifts the estimated concentration to `2.287` billion cells/mL (`90%` credible interval `1.843` to `2.748`), matching the chapter's Markov chain Monte Carlo posterior (`mean 2.2`, `90% CI 1.8 to 2.7`) in five **[dplyr](https://dplyr.tidyverse.org/)** lines. Throwing away `9,767` of `10,000` simulations, however, leaves Monte Carlo jitter in the tail quantiles.
+
+### Exercise 6
+
+Approximate Bayesian Computation gets the word *Approximate* from relaxing exact equality into an acceptance tolerance `|count - 49| <= tol`, trading a small amount of prior bias for a larger accepted sample. Replace the code in the working chunk so it evaluates `tol = c(0, 1, 2, 5, 10)` on `yeast_sims` and prints a five-row table (`digits = 3`) with `tol`, `n_accepted`, `accept_rate`, `post_mean`, `post_sd`, `ci_90_low`, and `ci_90_high`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-6
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk so it evaluates tol = c(0, 1, 2, 5, 10) on yeast_sims (keeping abs(count - 49) <= tol) and prints a five-row table (digits = 3) with tol, n_accepted, accept_rate, post_mean, post_sd, ci_90_low, and ci_90_high. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-6-answer
+#| echo: true
+map(c(0, 1, 2, 5, 10), \(tol) {
+  yeast_sims |>
+    filter(abs(count - 49) <= tol) |>
+    summarize(
+      tol = tol,
+      n_accepted = n(),
+      accept_rate = n() / nrow(yeast_sims),
+      post_mean = mean(conc_billions),
+      post_sd = sd(conc_billions),
+      ci_90_low = quantile(conc_billions, 0.05),
+      ci_90_high = quantile(conc_billions, 0.95)
+    )
+}) |>
+  list_rbind() |>
+  kable(digits = 3)
+```
+
+###
+
+Allowing `tol = 2` (`47` to `51` cells) nearly quintuples the sample from `233` to `1,146` draws (`11.5%`) while nudging `post_mean` by only `0.013` (`2.287` to `2.274`). Widening `tol` to `10` (`39` to `59` cells) sweeps in thousands of simulations near the `39.82` prior center, dragging `post_mean` down to `2.197` and inflating `post_sd` from `0.264` to `0.301`.
+
+### Exercise 7
+
+Instead of an all-or-nothing cutoff, the chapter backs up one step in the simulation — to `yeast_in_chamber`, before the final binomial draw — and gives each simulation *partial credit* equal to `dbinom(49, size = yeast_in_chamber, prob = 5 / 25)`. Replace the code in the working chunk with a five-row table (`digits = 4`) for representative chamber counts `yeast_in_chamber = c(200, 225, 245, 265, 290)` showing `yeast_in_chamber`, `expected_count` (`yeast_in_chamber * 0.2`), and `binom_likelihood`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-7
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk with a five-row table (digits = 4) for representative chamber counts yeast_in_chamber = c(200, 225, 245, 265, 290) showing yeast_in_chamber, expected_count (yeast_in_chamber * 0.2), and binom_likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-7-answer
+#| echo: true
+tibble(yeast_in_chamber = c(200, 225, 245, 265, 290)) |>
+  mutate(
+    expected_count = yeast_in_chamber * (5 / 25),
+    binom_likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25)
+  ) |>
+  kable(digits = 4)
+```
+
+###
+
+Likelihood peaks at `0.0636` when `yeast_in_chamber` is `245` (`expected_count = 49`), stays over `80%` as high (`0.0517` and `0.0520`) when expected counts are `45` or `53`, and falls off smoothly toward `0.0197` at `200` cells without an arbitrary tolerance boundary.
+
+### Exercise 8
+
+Evaluate that binomial partial-credit weight across all `10,000` simulated chambers in `yeast_sims`. Replace the code in the working chunk so it computes `likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25)` and normalized `weight = likelihood / sum(likelihood)`, printing a one-row diagnostic summary (`digits = 4`) with `peak_chamber` (`yeast_in_chamber` at maximum likelihood), `max_likelihood`, the fraction of runs `share_above_001` with `likelihood > 0.01`, and Kish's effective sample size `effective_n = 1 / sum(weight^2)`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-8
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk so it computes likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25) and normalized weight = likelihood / sum(likelihood) on yeast_sims, printing a one-row diagnostic summary (digits = 4) with peak_chamber, max_likelihood, share_above_001 (likelihood > 0.01), and effective_n = 1 / sum(weight^2). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-8-answer
+#| echo: true
+yeast_sims |>
+  mutate(
+    likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25),
+    weight = likelihood / sum(likelihood)
+  ) |>
+  summarize(
+    peak_chamber = yeast_in_chamber[which.max(likelihood)],
+    max_likelihood = max(likelihood),
+    share_above_001 = mean(likelihood > 0.01),
+    effective_n = 1 / sum(weight^2)
+  ) |>
+  kable(digits = 4)
+```
+
+###
+
+Both `244` and `245` cells tie at the exact maximum binomial probability `0.0636` because $(245 / 196) \times 0.8 = 1$. More than `57.4%` of all `10,000` simulations receive likelihood above `0.01`, boosting the effective posterior sample size from `233` exact matches to `5,160.7` weighted draws — a `22`-fold efficiency gain from the same `10,000` simulations.
+
+### Exercise 9
+
+Sort the weighted `yeast_sims` draws by `conc_billions` and accumulate `cdf = cumsum(weight)` to form the likelihood-weighted ABC posterior distribution. Replace the code in the working chunk with a one-row summary (`digits = 3`) reporting `weighted_mean`, `weighted_sd`, `ci_90_low` (first `conc_billions` where `cdf >= 0.05`), and `ci_90_high` (first `conc_billions` where `cdf >= 0.95`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-9
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk to sort yeast_sims by conc_billions with weight = likelihood / sum(likelihood) and cdf = cumsum(weight), printing a one-row summary (digits = 3) with weighted_mean, weighted_sd, ci_90_low (first conc_billions where cdf >= 0.05), and ci_90_high (first conc_billions where cdf >= 0.95). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-9-answer
+#| echo: true
+yeast_sims |>
+  mutate(
+    likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25),
+    weight = likelihood / sum(likelihood)
+  ) |>
+  arrange(conc_billions) |>
+  mutate(cdf = cumsum(weight)) |>
+  summarize(
+    weighted_mean = sum(conc_billions * weight),
+    weighted_sd = sqrt(sum((conc_billions - sum(conc_billions * weight))^2 * weight)),
+    ci_90_low = conc_billions[which(cdf >= 0.05)[1]],
+    ci_90_high = conc_billions[which(cdf >= 0.95)[1]]
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Weighting each simulated parameter draw by its conditional binomial probability is mathematically a Monte Carlo integration over the seven dilution and chamber nuisance variables, giving a smooth posterior centered at `2.276` billion cells/mL (`sd = 0.260`, `90%` credible interval `1.854` to `2.706`).
+
+### Exercise 10
+
+Compare all four stages side by side in a single table (`digits = 3`): `"Prior: Normal(2.0, 0.4)"`, `"Idealized Poisson grid"` (zero dilution or chamber error), `"Exact rejection ABC"` (`count == 49`), and `"Likelihood-weighted ABC"`, showing `method`, `mean`, `sd`, `ci_90_low`, `ci_90_high`, and `width_90` (`ci_90_high - ci_90_low`). Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: counting-cells-with-abc-10
+#| echo: false
+learnr2::question(
+  "Replace the code in the working chunk with a four-row comparison table (digits = 3) across Prior: Normal(2.0, 0.4), Idealized Poisson grid, Exact rejection ABC (count == 49), and Likelihood-weighted ABC, showing method, mean, sd, ci_90_low, ci_90_high, and width_90 (ci_90_high - ci_90_low). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-10-answer
+#| echo: true
+prior_row <- tibble(
+  method = "Prior: Normal(2.0, 0.4)",
+  mean = 2.0,
+  sd = 0.4,
+  ci_90_low = qnorm(0.05, 2.0, 0.4),
+  ci_90_high = qnorm(0.95, 2.0, 0.4)
+)
+
+grid_row <- tibble(conc_billions = seq(1.0, 3.5, by = 0.01)) |>
+  mutate(
+    unnorm = dnorm(conc_billions, 2.0, 0.4) *
+      dpois(49, lambda = (conc_billions * 1e9) * 0.001 * 0.0001 * (5 / 25)),
+    posterior = unnorm / sum(unnorm),
+    cdf = cumsum(posterior)
+  ) |>
+  summarize(
+    method = "Idealized Poisson grid",
+    mean = sum(conc_billions * posterior),
+    sd = sqrt(sum((conc_billions - sum(conc_billions * posterior))^2 * posterior)),
+    ci_90_low = conc_billions[which(cdf >= 0.05)[1]],
+    ci_90_high = conc_billions[which(cdf >= 0.95)[1]]
+  )
+
+exact_row <- yeast_sims |>
+  filter(count == 49) |>
+  summarize(
+    method = "Exact rejection ABC",
+    mean = mean(conc_billions),
+    sd = sd(conc_billions),
+    ci_90_low = unname(quantile(conc_billions, 0.05)),
+    ci_90_high = unname(quantile(conc_billions, 0.95))
+  )
+
+weighted_row <- yeast_sims |>
+  mutate(
+    likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25),
+    weight = likelihood / sum(likelihood)
+  ) |>
+  arrange(conc_billions) |>
+  mutate(cdf = cumsum(weight)) |>
+  summarize(
+    method = "Likelihood-weighted ABC",
+    mean = sum(conc_billions * weight),
+    sd = sqrt(sum((conc_billions - sum(conc_billions * weight))^2 * weight)),
+    ci_90_low = conc_billions[which(cdf >= 0.05)[1]],
+    ci_90_high = conc_billions[which(cdf >= 0.95)[1]]
+  )
+
+bind_rows(prior_row, grid_row, exact_row, weighted_row) |>
+  mutate(width_90 = ci_90_high - ci_90_low) |>
+  kable(digits = 3)
+```
+
+###
+
+Observing `49` cells narrows the 90% interval width from `1.316` billion in the prior to `0.852` billion under likelihood-weighted ABC. Comparing `0.852` against the idealized Poisson grid's `0.820` isolates how much extra uncertainty comes from pipetting and chamber-depth errors (`sd` rises from `0.251` to `0.260`), while most posterior uncertainty still comes from counting a finite sample of `49` cells.
+
+### Exercise 11
+
+Replace the comparison table in the working chunk with a line plot comparing three cumulative distribution functions over `conc_billions` from `1.0` to `3.5`: `"Prior"`, `"Exact ABC (count = 49)"`, and `"Likelihood-weighted ABC"`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: counting-cells-with-abc-11
+#| echo: false
+learnr2::question(
+  "Replace the comparison table in the working chunk with a line plot comparing three cumulative distribution functions over conc_billions from 1.0 to 3.5: Prior, Exact ABC (count = 49), and Likelihood-weighted ABC. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-11-answer
+#| echo: true
+#| fig-alt: "Three-curve cumulative distribution plot of yeast concentration from 1.0 to 3.5 billion cells per mL comparing the Prior, Exact ABC, and Likelihood-weighted ABC. Both ABC posterior curves sit about 0.28 billion cells per mL to the right of the shallower Prior S-curve, with Exact ABC showing small jagged steps around the smooth Likelihood-weighted ABC curve."
+cdf_prior <- tibble(
+  conc_billions = seq(1.0, 3.5, length.out = 251),
+  cdf = pnorm(conc_billions, mean = 2.0, sd = 0.4),
+  series = "Prior"
+)
+
+cdf_exact <- yeast_sims |>
+  filter(count == 49) |>
+  arrange(conc_billions) |>
+  mutate(
+    cdf = row_number() / n(),
+    series = "Exact ABC (count = 49)"
+  ) |>
+  select(conc_billions, cdf, series)
+
+cdf_weighted <- yeast_sims |>
+  mutate(
+    likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25),
+    weight = likelihood / sum(likelihood)
+  ) |>
+  arrange(conc_billions) |>
+  mutate(
+    cdf = cumsum(weight),
+    series = "Likelihood-weighted ABC"
+  ) |>
+  select(conc_billions, cdf, series)
+
+bind_rows(cdf_prior, cdf_exact, cdf_weighted) |>
+  filter(between(conc_billions, 1.0, 3.5)) |>
+  ggplot(aes(x = conc_billions, y = cdf, color = series)) +
+  geom_line(linewidth = 0.8)
+```
+
+###
+
+Both ABC curves track almost on top of each other, shifted roughly `0.28` billion cells/mL to the right of the prior and rising more steeply through the middle. Small stair-step wiggles on `"Exact ABC (count = 49)"` reflect its `233`-draw sample size, whereas `"Likelihood-weighted ABC"` produces a smooth S-curve from the same `10,000` simulations.
+
+### Exercise 12
+
+Improve the CDF comparison plot. Format the y-axis as percentages, add dotted horizontal reference lines at `5%` and `95%` to bracket the 90% credible intervals, drop the legend title, apply `theme_minimal()`, and add a Title Case title, human-readable axis labels with units, a subtitle stating the posterior concentration estimate, and a caption naming the `10,000` simulations and Davidson-Pilon model. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: counting-cells-with-abc-12
+#| echo: false
+learnr2::question(
+  "Improve the CDF comparison plot. Format the y-axis as percentages, add dotted horizontal reference lines at 5% and 95% to bracket the 90% credible intervals, drop the legend title, apply theme_minimal(), and add a Title Case title, human-readable axis labels with units, a subtitle stating the posterior concentration estimate, and a caption naming the 10,000 simulations and Davidson-Pilon model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: counting-cells-with-abc-12-answer
+#| echo: true
+#| fig-alt: "Polished cumulative probability chart from 0% to 100% of brewer's yeast slurry concentration between 1.0 and 3.5 billion cells per mL for the Prior, Exact ABC, and Likelihood-weighted ABC, with dotted lines at 5% and 95%. Observing 49 cells shifts the mean from 2.00 to 2.28 billion cells per mL and narrows the 90% credible interval to 1.85 to 2.71 billion."
+cdf_prior <- tibble(
+  conc_billions = seq(1.0, 3.5, length.out = 251),
+  cdf = pnorm(conc_billions, mean = 2.0, sd = 0.4),
+  series = "Prior: Normal(2.0, 0.4)"
+)
+
+cdf_exact <- yeast_sims |>
+  filter(count == 49) |>
+  arrange(conc_billions) |>
+  mutate(
+    cdf = row_number() / n(),
+    series = "Exact ABC (233 matches)"
+  ) |>
+  select(conc_billions, cdf, series)
+
+cdf_weighted <- yeast_sims |>
+  mutate(
+    likelihood = dbinom(49, size = yeast_in_chamber, prob = 5 / 25),
+    weight = likelihood / sum(likelihood)
+  ) |>
+  arrange(conc_billions) |>
+  mutate(
+    cdf = cumsum(weight),
+    series = "Likelihood-Weighted ABC"
+  ) |>
+  select(conc_billions, cdf, series)
+
+bind_rows(cdf_prior, cdf_exact, cdf_weighted) |>
+  mutate(series = fct_inorder(series)) |>
+  filter(between(conc_billions, 1.0, 3.5)) |>
+  ggplot(aes(x = conc_billions, y = cdf, color = series)) +
+  geom_hline(yintercept = c(0.05, 0.95), linetype = "dotted", color = "gray40") +
+  geom_line(linewidth = 0.9) +
+  scale_y_continuous(labels = label_percent()) +
+  theme_minimal() +
+  labs(
+    title = "Prior and ABC Posterior CDFs of Yeast Slurry Concentration",
+    subtitle = "Counting 49 cells in 5 squares shifts estimated concentration to 2.28 billion/mL (90% CI 1.85 to 2.71)",
+    x = "Yeast Concentration (billion cells per mL)",
+    y = "Cumulative Probability",
+    color = NULL,
+    caption = "10,000 prior simulations across three 1:10 dilutions and a 0.0001 mL hemocytometer\nSource: Hierarchical cell-counting model adapted from Cameron Davidson-Pilon"
+  )
+```
+
+###
+
+In this cell-counting model, likelihood-weighted ABC generates a smoother posterior estimate than `1,000`-draw Markov chain Monte Carlo with far less computation, though in problems with many observations exact or near-exact simulated matches become rare enough that ABC remains a tool of last resort.
+
+## Summary
+
+This tutorial covered [Chapter 20: Approximate Bayesian Computation](https://allendowney.github.io/ThinkBayes2/chap20.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate posterior distributions without a closed-form likelihood by simulating kidney tumor growth from clinical scan rates and modeling serial dilution errors in brewer's yeast cell counts.
+
+The definitive elements of Approximate Bayesian Computation are a prior distribution of parameters, a simulation of the system that generates the data, and a criterion for deciding when simulated output matches the observed data. ABC is especially useful when a system involves mechanistic steps such as stochastic growth intervals, physical measurement cascades, or differential equations that are awkward to express as a single analytical likelihood, even though each posterior estimate can require many forward simulations.
+
+For the clinical imaging study behind the kidney tumor analysis, read Zhang et al.'s 2009 *Radiology* paper, ["Distribution of Renal Tumor Growth Rates Determined by Using Serial Volumetric CT Measurements"](https://pubs.rsna.org/doi/full/10.1148/radiol.2501071712). For the hierarchical yeast-dilution model and a classic discrete ABC exercise, read Cameron Davidson-Pilon's ["Bayesian Cell Counting"](https://dataorigami.net/blogs/napkin-folding/bayesian-cell-counting) and Rasmus Bååth's ["Tiny Data, Approximate Bayesian Computation and the Socks of Karl Broman"](https://www.sumsar.net/blog/2014/10/tiny-data-and-the-socks-of-karl-broman/).
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/approximate-bayesian-comp/blob/main/analysis.qmd
+```
+
+###
+
+Across *Think Bayes*, discrete grids, conjugate priors, Markov chain Monte Carlo, and Approximate Bayesian Computation all implement the same logic: start from prior plausibility, weight hypotheses by how well they account for the observed data, and summarize the resulting posterior distribution.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/approximate-bayesian-comp/
+```
+
+###
+
+Matching the computational method to the problem's complexity — exact conjugate formulas or grids when they fit, MCMC for multi-parameter likelihoods, and forward simulation with ABC when only a simulator exists — keeps Bayesian inference practical across science and engineering.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "approximate-bayesian-comp")
+```

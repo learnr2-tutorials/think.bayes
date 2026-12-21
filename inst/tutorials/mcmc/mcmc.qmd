@@ -1,0 +1,1333 @@
+---
+title: "MCMC"
+subtitle: "Sampling multi-parameter posteriors with Metropolis and fitting a six-parameter world happiness regression."
+format: live-html
+engine: knitr
+toc: true
+toc-depth: 2
+learnr2:
+  ordering: 19
+---
+
+{{< include _extensions/r-wasm/live/_knitr.qmd >}}
+
+```{r}
+#| label: setup
+#| include: false
+dir.create("data", showWarnings = FALSE)
+file.copy(system.file("tutorials", "inference", "data",
+                      "drp_scores.csv", package = "think.bayes"), "data")
+library(tidyverse)
+library(broom)
+library(knitr)
+library(scales)
+drp <- read_tsv("data/drp_scores.csv", skip = 21, show_col_types = FALSE)
+whr <- read_csv("data/whr20.csv", show_col_types = FALSE)
+knitr::opts_chunk$set(out.width = "90%")
+```
+
+## Student Information
+
+```{r}
+#| label: student-information-1
+#| echo: false
+learnr2::student_info()
+```
+
+## Introduction
+
+This tutorial covers [Chapter 19: MCMC](https://allendowney.github.io/ThinkBayes2/chap19_v3.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to check generative models with prior predictive distributions, sample multi-parameter posteriors in R with the Metropolis algorithm, and fit a six-parameter Bayesian multiple regression to national happiness data.
+
+### Exercise 1
+
+You should be doing this tutorial in a repo named `mcmc`. If you are not, create one and then connect to it.
+
+Create a new file, `analysis.qmd`, with the title `"MCMC"` and your name as the author. In a bash Terminal, render it:
+
+```bash
+quarto render analysis.qmd
+```
+
+Open `analysis.html` with Live Server (right-click it in the Explorer → **Open with Live Server**) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to "Render" when we want you to take these steps.
+
+Create a `.gitignore` with `analysis_files` followed by a blank line. Commit and push. Use AI however you like.
+
+If `show_file()` fails, it is probably because you have not yet loaded `library(learnr2)` in the R Terminal.
+
+In the R Terminal, run `show_file(".gitignore")`. CP/CR.
+
+```{r}
+#| label: introduction-1
+#| echo: false
+learnr2::question(
+  "You should be doing this tutorial in a repo named mcmc. If you are not, create one and then connect to it. Create a new file, analysis.qmd, with the title \"MCMC\" and your name as the author. In a bash Terminal, render it: quarto render analysis.qmd Open analysis.html with Live Server (right-click it in the Explorer -> Open with Live Server) and keep the tab open. It refreshes on every render. Going forward, we will just tell you to \"Render\" when we want you to take these steps. Create a .gitignore with analysis_files followed by a blank line. Commit and push. Use AI however you like. If show_file() fails, it is probably because you have not yet loaded library(learnr2) in the R Terminal. In the R Terminal, run show_file(\".gitignore\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+analysis_files
+```
+
+###
+
+For models with one or two parameters, discrete grid algorithms are fast and accurate enough for most practical purposes. With three parameters they start to get slow, and with more than three parameters they are usually not practical.
+
+### Exercise 2
+
+Add a chunk to `analysis.qmd` that loads **[tidyverse](https://www.tidyverse.org/)**, **[broom](https://broom.tidymodels.org/)**, **[knitr](https://yihui.org/knitr/)**, and **[scales](https://scales.r-lib.org/)**, with `#| message: false` so startup messages stay out of the rendered page. Add `execute: echo: false` to the YAML header. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: introduction-2
+#| echo: false
+learnr2::question(
+  "Add a chunk to analysis.qmd that loads tidyverse, broom, knitr, and scales, with #| message: false so startup messages stay out of the rendered page. Add execute: echo: false to the YAML header. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+#| message: false
+library(tidyverse)
+library(broom)
+library(knitr)
+library(scales)
+```
+
+###
+
+For problems with more than a few parameters, our primary computational tool is Markov chain Monte Carlo (MCMC), where "Monte Carlo" refers to methods that draw random samples from a distribution. Unlike grid methods, MCMC algorithms do not compute the entire posterior surface over every combination of parameters, because they draw samples directly from regions of high posterior probability instead.
+
+### Exercise 3
+
+Create a `data` directory at the top level of the `mcmc` repo. Download `drp_scores.csv` into it from this URL:
+
+```default
+https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/inference/data/drp_scores.csv
+```
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: introduction-3
+#| echo: false
+learnr2::question(
+  "Create a data directory at the top level of the mcmc repo. Download drp_scores.csv into it from this URL: https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/inference/data/drp_scores.csv In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+drp_scores.csv
+```
+
+###
+
+`drp_scores.csv` records Degree of Reading Power (DRP) test scores for 44 third graders from a [1987 Purdue University dissertation](https://docs.lib.purdue.edu/dissertations/AAI8807671/) by Maribeth C. Schmitt, giving us a four-parameter normal comparison we can verify against two-dimensional grid posteriors.
+
+## Sampling posteriors with Metropolis
+
+Before trusting a Markov chain sampler on high-dimensional regression models, we validate it on problems whose answers we already know. We quantify how quickly discrete grids explode with dimension $D$, check a World Cup Gamma-Poisson model through prior predictive simulation, write a general random-walk Metropolis sampler in R, and verify it on both the one-parameter World Cup update and the four-parameter DRP classroom comparison.
+
+### Exercise 1
+
+Add a data chunk to `analysis.qmd` that reads `data/drp_scores.csv` with `read_tsv()`, skipping the 21 header comment lines and keeping column-type messages out of the rendered page, into `drp`. Start a working chunk below it that summarizes `Response` by `Treatment` with student count `n`, `mean`, `sd`, `min`, and `max`, formatted to 1 decimal place with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-1
+#| echo: false
+learnr2::question(
+  "Add a data chunk to analysis.qmd that reads data/drp_scores.csv with read_tsv(), skipping the 21 header comment lines and keeping column-type messages out of the rendered page, into drp. Start a working chunk below it that summarizes Response by Treatment with student count n, mean, sd, min, and max, formatted to 1 decimal place with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-1-answer
+#| echo: true
+drp <- read_tsv("data/drp_scores.csv", skip = 21, show_col_types = FALSE)
+
+drp |>
+  summarize(
+    n = n(),
+    mean = mean(Response),
+    sd = sd(Response),
+    min = min(Response),
+    max = max(Response),
+    .by = Treatment
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+The `21` `Treated` third graders who participated in directed reading activities averaged `51.5` points (`sd = 11.0`), compared with `41.5` points (`sd = 17.1`) for the `23` `Control` students. Modeling both classrooms jointly requires four unknown parameters: $(\mu_{\text{treat}}, \sigma_{\text{treat}}, \mu_{\text{ctrl}}, \sigma_{\text{ctrl}})$.
+
+### Exercise 2
+
+To see why joint grid approximation breaks down as parameter count $D$ grows, replace the code in the working chunk with a table across `dimensions = c(1, 2, 3, 4, 6, 8)` showing the number of grid cells `grid_50 = 50^dimensions` for a modest 50-point grid per axis and the number of normal density evaluations `drp_likelihoods = 44 * 50^dimensions` across all 44 students, formatted with `label_comma()` and `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-2
+#| echo: false
+learnr2::question(
+  "To see why joint grid approximation breaks down as parameter count D grows, replace the code in the working chunk with a table across dimensions = c(1, 2, 3, 4, 6, 8) showing the number of grid cells grid_50 = 50^dimensions for a modest 50-point grid per axis and the number of normal density evaluations drp_likelihoods = 44 * 50^dimensions across all 44 students, formatted with label_comma() and kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-2-answer
+#| echo: true
+tibble(
+  dimensions = c(1L, 2L, 3L, 4L, 6L, 8L),
+  grid_50 = label_comma()(50^dimensions),
+  drp_likelihoods = label_comma()(44 * 50^dimensions)
+) |>
+  kable()
+```
+
+###
+
+A 50-point grid grows from `2,500` cells in two dimensions to `6,250,000` cells (`275,000,000` likelihood evaluations) in four dimensions and `15,625,000,000` cells (`15.6` billion) in six dimensions. Even conjugate priors cannot rescue arbitrary multi-parameter models, because conjugate closed forms exist mainly for the same low-dimensional families where grids already work.
+
+### Exercise 3
+
+Start with the one-parameter World Cup benchmark from earlier chapters: a team's goal-scoring rate $\lambda$ follows a $\text{Gamma}(\alpha = 1.4, \beta = 1.0)$ prior, and we observe $k = 4$ goals in a match. Add a chunk that saves a 101-point discrete approximation `wc_grid` over `lam = seq(0, 10, length.out = 101)`, then in the working chunk compare `wc_grid`'s posterior mean, standard deviation, and 90% credible interval against the exact conjugate $\text{Gamma}(5.4, 2.0)$ posterior, formatted to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-3
+#| echo: false
+learnr2::question(
+  "Start with the one-parameter World Cup benchmark from earlier chapters: a team's goal-scoring rate lambda follows a Gamma(alpha = 1.4, beta = 1.0) prior, and we observe k = 4 goals in a match. Add a chunk that saves a 101-point discrete approximation wc_grid over lam = seq(0, 10, length.out = 101), then in the working chunk compare wc_grid's posterior mean, standard deviation, and 90% credible interval against the exact conjugate Gamma(5.4, 2.0) posterior, formatted to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-3-answer
+#| echo: true
+wc_grid <- tibble(lam = seq(0, 10, length.out = 101)) |>
+  mutate(
+    prior = dgamma(lam, shape = 1.4, rate = 1.0),
+    prior = prior / sum(prior),
+    likelihood = dpois(4, lambda = lam),
+    unnorm = prior * likelihood,
+    posterior = unnorm / sum(unnorm),
+    cdf = cumsum(posterior)
+  )
+
+bind_rows(
+  wc_grid |>
+    summarize(
+      method = "101-point grid",
+      post_mean = sum(lam * posterior),
+      post_sd = sqrt(sum((lam - post_mean)^2 * posterior)),
+      ci90_low = lam[which(cdf >= 0.05)[1]],
+      ci90_high = lam[which(cdf >= 0.95)[1]]
+    ),
+  tibble(
+    method = "Exact Gamma(5.4, 2)",
+    post_mean = 5.4 / 2.0,
+    post_sd = sqrt(5.4 / 4.0),
+    ci90_low = qgamma(0.05, shape = 5.4, rate = 2.0),
+    ci90_high = qgamma(0.95, shape = 5.4, rate = 2.0)
+  )
+) |>
+  kable(digits = 3)
+```
+
+###
+
+Both the 101-point grid and the exact $\text{Gamma}(5.4, 2.0)$ posterior give a mean scoring rate of `2.7` goals per game with standard deviation `1.161` vs `1.162` and a 90% credible interval near `1.112` to `4.851`. Those numbers give us an exact benchmark for testing an MCMC sampler.
+
+### Exercise 4
+
+Before conditioning on data, Bayesian workflow checks the *prior predictive distribution* by simulating parameters from the prior and generating synthetic observations from the likelihood. Replace the code in the working chunk: start with `set.seed(1)`, draw `1,000` values of `lam` from `rgamma(1000, shape = 1.4, rate = 1.0)` and `1,000` match counts `goals` from `rpois(1000, lambda = lam)`, and summarize `mean_lam`, `mean_goals`, `p_zero_goals`, `p_le_four`, and `max_goals` to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-4
+#| echo: false
+learnr2::question(
+  "Before conditioning on data, Bayesian workflow checks the prior predictive distribution by simulating parameters from the prior and generating synthetic observations from the likelihood. Replace the code in the working chunk: start with set.seed(1), draw 1,000 values of lam from rgamma(1000, shape = 1.4, rate = 1.0) and 1,000 match counts goals from rpois(1000, lambda = lam), and summarize mean_lam, mean_goals, p_zero_goals, p_le_four, and max_goals to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-4-answer
+#| echo: true
+set.seed(1)
+tibble(
+  lam = rgamma(1000, shape = 1.4, rate = 1.0),
+  goals = rpois(1000, lambda = lam)
+) |>
+  summarize(
+    mean_lam = mean(lam),
+    mean_goals = mean(goals),
+    p_zero_goals = mean(goals == 0),
+    p_le_four = mean(goals <= 4),
+    max_goals = max(goals)
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Across `1,000` simulated matches, teams average `1.343` goals, go scoreless `40.8%` of the time (`p_zero_goals = 0.408`), and score four or fewer goals in `94.1%` of games (`max_goals = 10`). Those pre-data predictions match realistic World Cup scoring and confirm that our two-step generative model is sensible before we run inference.
+
+### Exercise 5
+
+In the random-walk Metropolis algorithm, a chain at parameter vector $\theta$ proposes $\theta' = \theta + \mathcal{N}(0, s^2)$ and accepts the jump whenever $\log u < \log p(\theta' \mid y) - \log p(\theta \mid y)$ for $u \sim \text{Uniform}(0, 1)$, so the normalizing constant cancels out completely. Add a reusable helper chunk defining `metropolis(log_post, start, step_sd, n_iter, burn_in = 1000)` that discards the first `burn_in` tuning steps and records `accept_rate`, then in the working chunk run two World Cup chains with `set.seed(1)` from `start = c(lam = 0.5)` and `start = c(lam = 5.0)` (`step_sd = 1.2`, `n_iter = 3000`, `burn_in = 1000`) into `wc_mcmc` and summarize each chain to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-5
+#| echo: false
+learnr2::question(
+  "In the random-walk Metropolis algorithm, a chain at parameter vector theta proposes theta' = theta + Normal(0, s^2) and accepts the jump whenever log(u) < log_post(theta') - log_post(theta) for u ~ Uniform(0, 1), so the normalizing constant cancels out completely. Add a reusable helper chunk defining metropolis(log_post, start, step_sd, n_iter, burn_in = 1000) that discards the first burn_in tuning steps and records accept_rate, then in the working chunk run two World Cup chains with set.seed(1) from start = c(lam = 0.5) and start = c(lam = 5.0) (step_sd = 1.2, n_iter = 3000, burn_in = 1000) into wc_mcmc and summarize each chain to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-5-answer
+#| echo: true
+metropolis <- function(log_post, start, step_sd, n_iter, burn_in = 1000) {
+  d <- length(start)
+  draws <- matrix(NA_real_, nrow = n_iter, ncol = d,
+                  dimnames = list(NULL, names(start)))
+  acc <- 0L
+  cur <- start
+  cur_lp <- log_post(cur)
+  for (i in seq_len(n_iter)) {
+    prop <- cur + rnorm(d, mean = 0, sd = step_sd)
+    prop_lp <- log_post(prop)
+    if (is.finite(prop_lp) && log(runif(1)) < prop_lp - cur_lp) {
+      cur <- prop
+      cur_lp <- prop_lp
+      acc <- acc + 1L
+    }
+    draws[i, ] <- cur
+  }
+  as_tibble(draws[(burn_in + 1):n_iter, , drop = FALSE]) |>
+    mutate(accept_rate = acc / n_iter)
+}
+
+log_post_wc <- function(theta) {
+  if (theta[1] <= 0) return(-Inf)
+  dgamma(theta[1], shape = 1.4, rate = 1.0, log = TRUE) +
+    dpois(4, lambda = theta[1], log = TRUE)
+}
+
+set.seed(1)
+wc_mcmc <- bind_rows(
+  metropolis(log_post_wc, start = c(lam = 0.5), step_sd = 1.2, n_iter = 3000, burn_in = 1000) |>
+    mutate(chain = "Chain 1"),
+  metropolis(log_post_wc, start = c(lam = 5.0), step_sd = 1.2, n_iter = 3000, burn_in = 1000) |>
+    mutate(chain = "Chain 2")
+)
+
+wc_mcmc |>
+  summarize(
+    draws = n(),
+    accept_rate = first(accept_rate),
+    post_mean = mean(lam),
+    post_sd = sd(lam),
+    ci90_low = quantile(lam, 0.05),
+    ci90_high = quantile(lam, 0.95),
+    .by = chain
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Even though `"Chain 1"` started at `0.5` and `"Chain 2"` started ten times higher at `5.0`, discarding the first `1,000` burn-in iterations brings both chains to `66.8%` acceptance (`accept_rate = 0.668`) and posterior means of `2.682` and `2.828` around the exact `2.7` benchmark. Running multiple chains from dispersed starting values checks that the sampler is not stuck in one corner of parameter space.
+
+### Exercise 6
+
+Move `wc_mcmc` into the setup or helper chunk if needed, or keep `wc_mcmc` assigned in its own silent chunk, and use the working chunk to check the *posterior predictive distribution* of rematch goals. Start with `set.seed(1)`, simulate `4,000` Poisson goal counts from `wc_mcmc$lam` alongside `4,000` Poisson goal counts drawn from `wc_grid`, and compare `mean_goals`, `sd_goals`, `p_zero`, and `p_four_plus` (`goals >= 4`) to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-6
+#| echo: false
+learnr2::question(
+  "Keep wc_mcmc available and use the working chunk to check the posterior predictive distribution of rematch goals. Start with set.seed(1), simulate 4,000 Poisson goal counts from wc_mcmc$lam alongside 4,000 Poisson goal counts drawn from wc_grid, and compare mean_goals, sd_goals, p_zero, and p_four_plus (goals >= 4) to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-6-answer
+#| echo: true
+set.seed(1)
+bind_rows(
+  tibble(
+    method = "Metropolis draws",
+    goals = rpois(nrow(wc_mcmc), lambda = wc_mcmc$lam)
+  ),
+  tibble(
+    method = "Grid draws",
+    goals = rpois(
+      nrow(wc_mcmc),
+      lambda = sample(wc_grid$lam, size = nrow(wc_mcmc), replace = TRUE, prob = wc_grid$posterior)
+    )
+  )
+) |>
+  summarize(
+    mean_goals = mean(goals),
+    sd_goals = sd(goals),
+    p_zero = mean(goals == 0),
+    p_four_plus = mean(goals >= 4),
+    .by = method
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Posterior predictive rematch goals average `2.750` under Metropolis vs `2.688` under the discrete grid, with virtually identical probabilities of scoring four or more goals again (`0.300` vs `0.298`). Passing `wc_mcmc$lam` directly into `rpois()` propagates both parameter uncertainty about $\lambda$ and match-to-match Poisson randomness.
+
+### Exercise 7
+
+Now scale `metropolis()` up to the four-parameter DRP classroom model, $\theta = (\mu_{\text{treat}}, \sigma_{\text{treat}}, \mu_{\text{ctrl}}, \sigma_{\text{ctrl}})$, with uniform priors $\mu \in [20, 80]$ and $\sigma \in [5, 30]$ matching the chapter's normal exercise. Add a chunk that defines `log_post_drp()` and runs two chains with `set.seed(1)` (`n_iter = 6000`, `burn_in = 1000`, `step_sd = c(2.4, 1.7, 3.4, 2.4)`) into `drp_draws` (`10,000` retained draws), then summarize `post_mean`, `post_sd`, `ci90_low`, and `ci90_high` for all four parameters in the working chunk to 1 decimal place with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-7
+#| echo: false
+learnr2::question(
+  "Now scale metropolis() up to the four-parameter DRP classroom model, theta = (mu_treat, sigma_treat, mu_ctrl, sigma_ctrl), with uniform priors mu in [20, 80] and sigma in [5, 30] matching the chapter's normal exercise. Add a chunk that defines log_post_drp() and runs two chains with set.seed(1) (n_iter = 6000, burn_in = 1000, step_sd = c(2.4, 1.7, 3.4, 2.4)) into drp_draws (10,000 retained draws), then summarize post_mean, post_sd, ci90_low, and ci90_high for all four parameters in the working chunk to 1 decimal place with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-7-answer
+#| echo: true
+y_treat <- drp |> filter(Treatment == "Treated") |> pull(Response)
+y_ctrl  <- drp |> filter(Treatment == "Control") |> pull(Response)
+
+log_post_drp <- function(theta) {
+  if (theta[1] < 20 || theta[1] > 80 || theta[3] < 20 || theta[3] > 80 ||
+      theta[2] < 5  || theta[2] > 30 || theta[4] < 5  || theta[4] > 30) {
+    return(-Inf)
+  }
+  sum(dnorm(y_treat, mean = theta[1], sd = theta[2], log = TRUE)) +
+    sum(dnorm(y_ctrl, mean = theta[3], sd = theta[4], log = TRUE))
+}
+
+set.seed(1)
+drp_draws <- bind_rows(
+  metropolis(
+    log_post_drp,
+    start = c(mu_treat = 50, sigma_treat = 11, mu_ctrl = 42, sigma_ctrl = 17),
+    step_sd = c(2.4, 1.7, 3.4, 2.4),
+    n_iter = 6000,
+    burn_in = 1000
+  ) |> mutate(chain = "Chain 1"),
+  metropolis(
+    log_post_drp,
+    start = c(mu_treat = 45, sigma_treat = 15, mu_ctrl = 45, sigma_ctrl = 15),
+    step_sd = c(2.4, 1.7, 3.4, 2.4),
+    n_iter = 6000,
+    burn_in = 1000
+  ) |> mutate(chain = "Chain 2")
+)
+
+drp_draws |>
+  select(mu_treat, sigma_treat, mu_ctrl, sigma_ctrl) |>
+  pivot_longer(everything(), names_to = "parameter") |>
+  summarize(
+    post_mean = mean(value),
+    post_sd = sd(value),
+    ci90_low = quantile(value, 0.05),
+    ci90_high = quantile(value, 0.95),
+    .by = parameter
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+Sampling all four parameters jointly requires only `12,000` log-likelihood evaluations instead of `6,250,000` four-dimensional grid cells, accepting about `40%` of proposals in both chains. `mu_treat` centers at `51.4` (`90%` credible interval `47.4` to `55.7`) with `sigma_treat = 11.6`, whereas `mu_ctrl` centers at `41.4` (`35.1` to `47.5`) with a wider spread `sigma_ctrl = 18.2`.
+
+### Exercise 8
+
+Because the two classrooms are conditionally independent, we can still compute each classroom's exact marginal posterior of $\mu$ on a separate `101 x 101` two-dimensional grid (`drp_grid`) to verify our four-parameter Metropolis sampler. Add a chunk that computes `drp_grid` with columns `Treatment`, `mu`, `posterior`, and cumulative `cdf`, and in the working chunk display each classroom's exact `grid_mean`, `grid_sd`, `grid_ci90_low`, and `grid_ci90_high` to 1 decimal place with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-8
+#| echo: false
+learnr2::question(
+  "Because the two classrooms are conditionally independent, we can still compute each classroom's exact marginal posterior of mu on a separate 101 x 101 two-dimensional grid (drp_grid) to verify our four-parameter Metropolis sampler. Add a chunk that computes drp_grid with columns Treatment, mu, posterior, and cumulative cdf, and in the working chunk display each classroom's exact grid_mean, grid_sd, grid_ci90_low, and grid_ci90_high to 1 decimal place with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-8-answer
+#| echo: true
+drp_grid <- drp |>
+  summarize(scores = list(Response), .by = Treatment) |>
+  reframe(
+    expand_grid(
+      mu = seq(20, 80, length.out = 101),
+      sigma = seq(5, 30, length.out = 101)
+    ) |>
+      mutate(
+        log_lik = map2_dbl(mu, sigma, \(m, s) sum(dnorm(scores[[1]], mean = m, sd = s, log = TRUE))),
+        unnorm = exp(log_lik - max(log_lik)),
+        posterior = unnorm / sum(unnorm)
+      ),
+    .by = Treatment
+  ) |>
+  summarize(posterior = sum(posterior), .by = c(Treatment, mu)) |>
+  arrange(Treatment, mu) |>
+  mutate(cdf = cumsum(posterior), .by = Treatment)
+
+drp_grid |>
+  summarize(
+    grid_mean = sum(mu * posterior),
+    grid_sd = sqrt(sum((mu - grid_mean)^2 * posterior)),
+    grid_ci90_low = mu[which(cdf >= 0.05)[1]],
+    grid_ci90_high = mu[which(cdf >= 0.95)[1]],
+    .by = Treatment
+  ) |>
+  kable(digits = 1)
+```
+
+###
+
+The exact two-dimensional grid gives `51.5` (`sd = 2.6`, `90%` interval `47` to `56.0`) for `Treated` and `41.5` (`sd = 3.8`, `90%` interval `35` to `47.6`) for `Control`. Every four-parameter Metropolis summary from the previous exercise matches the grid within `0.3` points.
+
+### Exercise 9
+
+A major advantage of joint MCMC draws is that any derived contrast is computed row by row across the posterior sample without forming Cartesian products of grids. Replace the code in the working chunk so it computes `diff_mu = mu_treat - mu_ctrl`, `diff_sigma = sigma_ctrl - sigma_treat`, and Cohen's effect size `cohen_d = diff_mu / ((sigma_treat + sigma_ctrl) / 2)` for each chain in `drp_draws`, reporting `mean_diff`, `sd_diff`, `ci90_low`, `ci90_high`, `p_treat_higher`, `p_ctrl_wider`, and `mean_d` by `chain` to 2 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-9
+#| echo: false
+learnr2::question(
+  "A major advantage of joint MCMC draws is that any derived contrast is computed row by row across the posterior sample without forming Cartesian products of grids. Replace the code in the working chunk so it computes diff_mu = mu_treat - mu_ctrl, diff_sigma = sigma_ctrl - sigma_treat, and Cohen's effect size cohen_d = diff_mu / ((sigma_treat + sigma_ctrl) / 2) for each chain in drp_draws, reporting mean_diff, sd_diff, ci90_low, ci90_high, p_treat_higher, p_ctrl_wider, and mean_d by chain to 2 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-9-answer
+#| echo: true
+drp_draws |>
+  mutate(
+    diff_mu = mu_treat - mu_ctrl,
+    diff_sigma = sigma_ctrl - sigma_treat,
+    cohen_d = diff_mu / ((sigma_treat + sigma_ctrl) / 2)
+  ) |>
+  summarize(
+    mean_diff = mean(diff_mu),
+    sd_diff = sd(diff_mu),
+    ci90_low = quantile(diff_mu, 0.05),
+    ci90_high = quantile(diff_mu, 0.95),
+    p_treat_higher = mean(diff_mu > 0),
+    p_ctrl_wider = mean(diff_sigma > 0),
+    mean_d = mean(cohen_d),
+    .by = chain
+  ) |>
+  kable(digits = 2)
+```
+
+###
+
+Both chains agree closely: `"Chain 1"` and `"Chain 2"` estimate a mean reading gain of `10.09` and `10.02` points, a `0.99` and `0.98` posterior probability that the reading activities improve mean DRP scores, a `0.98` probability that the control classroom has wider score spread, and an average effect size of `0.68` standard deviations.
+
+### Exercise 10
+
+Following the chapter's cumulative distribution comparison between MCMC samples and grid approximations, replace the table in the working chunk with a plot overlaying `stat_ecdf()` of `mu_treat` (`"Treated"`) and `mu_ctrl` (`"Control"`) from `drp_draws` with the exact marginal `cdf` curves from `drp_grid` (`geom_line(linetype = "dashed")`), colored by `Treatment`. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-10
+#| echo: false
+learnr2::question(
+  "Following the chapter's cumulative distribution comparison between MCMC samples and grid approximations, replace the table in the working chunk with a plot overlaying stat_ecdf() of mu_treat (\"Treated\") and mu_ctrl (\"Control\") from drp_draws with the exact marginal cdf curves from drp_grid (geom_line(linetype = \"dashed\")), colored by Treatment. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-10-answer
+#| echo: true
+#| fig-alt: "Cumulative distribution plot comparing 4-parameter Metropolis posterior draws (solid step curves) against exact 2D grid posteriors (dashed curves) for Control and Treated mean DRP scores from 20 to 80. The solid MCMC curves lie directly on top of the dashed grid curves for both Control around 41.5 and Treated around 51.5."
+drp_draws |>
+  select(Treated = mu_treat, Control = mu_ctrl) |>
+  pivot_longer(everything(), names_to = "Treatment", values_to = "mu") |>
+  ggplot(aes(x = mu, color = Treatment)) +
+  stat_ecdf() +
+  geom_line(data = drp_grid, aes(y = cdf), linetype = "dashed")
+```
+
+###
+
+The solid empirical CDFs from the `10,000` four-parameter Metropolis draws sit directly on top of the dashed `101 x 101` grid CDFs across the entire `[20, 80]` range, confirming visually that our R sampler recovers the exact marginal posteriors.
+
+### Exercise 11
+
+Improve the cumulative posterior comparison plot. Restrict the x-axis to `c(25, 65)` where posterior mass lives, map linetype so the legend distinguishes `"4D Metropolis"` from `"Exact 2D Grid"`, format the y-axis as percentages with `label_percent()`, apply `theme_minimal()`, and add a Title Case title, a takeaway subtitle citing the `51.4` vs `41.4` posterior means and `98.6%` probability of superiority, human-readable axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-11
+#| echo: false
+learnr2::question(
+  "Improve the cumulative posterior comparison plot. Restrict the x-axis to c(25, 65) where posterior mass lives, map linetype so the legend distinguishes \"4D Metropolis\" from \"Exact 2D Grid\", format the y-axis as percentages with label_percent(), apply theme_minimal(), and add a Title Case title, a takeaway subtitle citing the 51.4 vs 41.4 posterior means and 98.6% probability of superiority, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-11-answer
+#| echo: true
+#| fig-alt: "Polished cumulative posterior plot comparing 4D Metropolis draws against the exact 2D grid for Control and Treated classroom mean DRP scores between 25 and 65, with cumulative probability formatted from 0% to 100%. Both methods match indistinguishably, showing Treated centered at 51.4 versus Control at 41.4."
+drp_draws |>
+  select(Treated = mu_treat, Control = mu_ctrl) |>
+  pivot_longer(everything(), names_to = "Treatment", values_to = "mu") |>
+  ggplot(aes(x = mu, color = Treatment)) +
+  stat_ecdf(aes(linetype = "4D Metropolis"), linewidth = 0.9) +
+  geom_line(
+    data = drp_grid,
+    aes(y = cdf, linetype = "Exact 2D Grid"),
+    linewidth = 0.8
+  ) +
+  coord_cartesian(xlim = c(25, 65)) +
+  scale_y_continuous(labels = label_percent()) +
+  scale_linetype_manual(values = c("4D Metropolis" = "solid", "Exact 2D Grid" = "dashed")) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Cumulative Distributions of Mean DRP Reading Score",
+    subtitle = "Metropolis matches the exact grid: Treated averages 51.4 vs 41.4 for Control (98.6% superiority)",
+    x = "Population Mean DRP Score",
+    y = "Cumulative Posterior Probability",
+    color = "Classroom",
+    linetype = "Method",
+    caption = "44 third graders (21 Treated, 23 Control) across 10,000 Metropolis draws vs 101x101 grids\nSource: Schmitt (1987), via Moore and McCabe (1989)"
+  )
+```
+
+###
+
+Comparing cumulative distributions rather than binned histograms avoids arbitrary bin widths and makes even tiny discrepancies visible. Across all `10,000` joint draws, $P(\mu_{\text{treat}} > \mu_{\text{ctrl}}) = 0.986$ (`98.6%`), confirming both the accuracy of `metropolis()` and the effectiveness of the reading intervention.
+
+### Exercise 12
+
+Commit `analysis.qmd` with the message below, and push.
+
+```default
+Sample World Cup and DRP posteriors with Metropolis
+```
+
+In the bash Terminal, run `git log --oneline -3`. CP/CR.
+
+```{r}
+#| label: sampling-posteriors-with-metropolis-12
+#| echo: false
+learnr2::question(
+  "Commit analysis.qmd with the message below, and push. Sample World Cup and DRP posteriors with Metropolis In the bash Terminal, run git log --oneline -3. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+9c2e41b (HEAD -> main, origin/main) Sample World Cup and DRP posteriors with Metropolis
+a7c03f4 Initial commit
+```
+
+###
+
+On one-parameter and separable two-parameter problems, grid approximation is still simpler than MCMC. Next we move to a six-parameter multiple regression of national life satisfaction where grid approximation would require `15.6` billion parameter points, letting `metropolis()` solve a model no grid can touch.
+
+## World happiness and multiple regression
+
+In ["Happiness and Life Satisfaction"](https://ourworldindata.org/happiness-and-life-satisfaction), Esteban Ortiz-Ospina and Max Roser examine how income and social conditions relate to national well-being, citing the [World Happiness Report 2020](https://worldhappiness.report/ed/2020/social-environments-for-world-happiness/). Each country's outcome is its average response on the `0` to `10` Cantril ladder from the [Gallup World Poll](https://news.gallup.com/poll/122453/understanding-gallup-uses-cantril-scale.aspx), where `10` represents the best possible life and `0` the worst. We start with a three-parameter simple regression on log GDP per capita and then fit a six-parameter Bayesian multiple regression controlling jointly for GDP, social support, healthy life expectancy, freedom to make life choices, and generosity.
+
+### Exercise 1
+
+Download `whr20.csv` into your `data` directory from this URL:
+
+```default
+https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/mcmc/data/whr20.csv
+```
+
+In the bash Terminal, run `ls data`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-1
+#| echo: false
+learnr2::question(
+  "Download whr20.csv into your data directory from this URL: https://github.com/learnr2-tutorials/think.bayes/raw/refs/heads/main/inst/tutorials/mcmc/data/whr20.csv In the bash Terminal, run ls data. CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+drp_scores.csv
+whr20.csv
+```
+
+###
+
+`whr20.csv` contains `153` countries and `20` columns from Figure 2.1 of the 2020 World Happiness Report, ordered from highest to lowest `Ladder score`.
+
+### Exercise 2
+
+Add a data chunk that reads `data/whr20.csv` into `whr` with `show_col_types = FALSE`. Start a new working chunk for this section that displays the top two and bottom two countries (`slice(c(1, 2, n() - 1, n()))`) with `Country name`, `Regional indicator`, `Ladder score`, and `Logged GDP per capita`, formatted to 2 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-2
+#| echo: false
+learnr2::question(
+  "Add a data chunk that reads data/whr20.csv into whr with show_col_types = FALSE. Start a new working chunk for this section that displays the top two and bottom two countries (slice(c(1, 2, n() - 1, n()))) with Country name, Regional indicator, Ladder score, and Logged GDP per capita, formatted to 2 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-2-answer
+#| echo: true
+whr <- read_csv("data/whr20.csv", show_col_types = FALSE)
+
+whr |>
+  select(`Country name`, `Regional indicator`, `Ladder score`, `Logged GDP per capita`) |>
+  slice(c(1, 2, n() - 1, n())) |>
+  kable(digits = 2)
+```
+
+###
+
+`Ladder score` spans more than five steps on the `0`–`10` Cantril scale, from `7.81` in Finland and `7.65` in Denmark (`Logged GDP per capita` of `10.64` and `10.77` log PPP dollars) down to `2.82` in South Sudan and `2.57` in Afghanistan (`7.43` and `7.46`).
+
+### Exercise 3
+
+First check the simple linear regression $y = a x + b + \epsilon$ of `Ladder score` on `Logged GDP per capita` using `lm()`. Replace the code in the working chunk to fit that model and display `term`, `estimate`, `std.error`, `conf.low`, and `conf.high` from `tidy(conf.int = TRUE)` alongside `resid_sd` and `r_squared` from `glance()`, formatted to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-3
+#| echo: false
+learnr2::question(
+  "First check the simple linear regression y = a x + b + epsilon of Ladder score on Logged GDP per capita using lm(). Replace the code in the working chunk to fit that model and display term, estimate, std.error, conf.low, and conf.high from tidy(conf.int = TRUE) alongside resid_sd and r_squared from glance(), formatted to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-3-answer
+#| echo: true
+whr_ols1 <- lm(`Ladder score` ~ `Logged GDP per capita`, data = whr)
+
+tidy(whr_ols1, conf.int = TRUE) |>
+  mutate(
+    resid_sd = glance(whr_ols1)$sigma,
+    r_squared = glance(whr_ols1)$r.squared
+  ) |>
+  select(term, estimate, std.error, conf.low, conf.high, resid_sd, r_squared) |>
+  kable(digits = 3)
+```
+
+###
+
+The estimated slope is `0.718` (`SE = 0.048`, intercept `-1.199`), meaning a one-unit rise in natural log GDP—multiplying per-capita GDP by $e \approx 2.72$—is associated with `+0.718` steps on the happiness ladder. Log GDP alone explains `60.1%` of the cross-country variance (`r_squared = 0.601`) with residual standard deviation `0.705`.
+
+### Exercise 4
+
+Estimate the same three-parameter simple regression (`slope`, `intercept`, `sigma`) with `metropolis()` under the chapter's uniform priors: `slope` on `[0, 4]`, uncentered `intercept` on `[-4, 4]`, and `sigma` on `(0, 2]`. Centering `Logged GDP per capita` around its mean `x_bar` during sampling prevents strong negative correlation between slope and intercept proposals: set `set.seed(1)`, run `8,000` steps with `2,000` burn-in (`step_sd = c(0.05, 0.06, 0.04)`), recover `intercept = inter_c - slope * x_bar`, and display `accept_rate`, `post_mean`, `post_sd`, and the chapter's 89% equal-tailed interval (`5.5th` and `94.5th` percentiles) to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-4
+#| echo: false
+learnr2::question(
+  "Estimate the same three-parameter simple regression (slope, intercept, sigma) with metropolis() under the chapter's uniform priors: slope on [0, 4], uncentered intercept on [-4, 4], and sigma on (0, 2]. Centering Logged GDP per capita around its mean x_bar during sampling prevents strong negative correlation between slope and intercept proposals: set set.seed(1), run 8,000 steps with 2,000 burn-in (step_sd = c(0.05, 0.06, 0.04)), recover intercept = inter_c - slope * x_bar, and display accept_rate, post_mean, post_sd, and the chapter's 89% equal-tailed interval (5.5th and 94.5th percentiles) to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-4-answer
+#| echo: true
+x_gdp <- whr$`Logged GDP per capita`
+x_bar <- mean(x_gdp)
+y_score <- whr$`Ladder score`
+
+log_post_simple <- function(theta) {
+  slope <- theta[1]
+  inter <- theta[2] - slope * x_bar
+  sigma <- theta[3]
+  if (slope < 0 || slope > 4 || inter < -4 || inter > 4 || sigma <= 0 || sigma > 2) {
+    return(-Inf)
+  }
+  sum(dnorm(y_score, mean = theta[2] + slope * (x_gdp - x_bar), sd = sigma, log = TRUE))
+}
+
+set.seed(1)
+simple_draws <- metropolis(
+  log_post_simple,
+  start = c(slope = 0.7, inter_c = 5.5, sigma = 0.7),
+  step_sd = c(0.05, 0.06, 0.04),
+  n_iter = 8000,
+  burn_in = 2000
+) |>
+  mutate(intercept = inter_c - slope * x_bar)
+
+simple_draws |>
+  select(slope, intercept, sigma) |>
+  pivot_longer(everything(), names_to = "parameter") |>
+  summarize(
+    accept_rate = first(simple_draws$accept_rate),
+    post_mean = mean(value),
+    post_sd = sd(value),
+    ci89_low = quantile(value, 0.055),
+    ci89_high = quantile(value, 0.945),
+    .by = parameter
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+With `44.3%` proposal acceptance (`accept_rate = 0.443`), the posterior means match least squares closely: `slope = 0.718` (`89%` interval `0.639` to `0.794`), `intercept = -1.197` (`-1.921` to `-0.464`), and `sigma = 0.710` (`0.648` to `0.777`).
+
+### Exercise 5
+
+The predictive factors in `whr` have incompatible raw units: log GDP is in log-dollars, healthy life expectancy is in years, and survey responses lie on `0`–`1` or centered scales. Add a chunk that standardizes `Ladder score` (`score`), `Logged GDP per capita` (`gdp`), `Social support` (`support`), `Healthy life expectancy` (`life_exp`), `Freedom to make life choices` (`freedom`), and `Generosity` (`generosity`) to mean `0` and standard deviation `1` in `whr_std`, then in the working chunk report each predictor's bivariate correlation with `score` (`simple_slope`) and with `gdp` (`cor_with_gdp`), ordered by `simple_slope` and formatted to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-5
+#| echo: false
+learnr2::question(
+  "The predictive factors in whr have incompatible raw units: log GDP is in log-dollars, healthy life expectancy is in years, and survey responses lie on 0-1 or centered scales. Add a chunk that standardizes Ladder score (score), Logged GDP per capita (gdp), Social support (support), Healthy life expectancy (life_exp), Freedom to make life choices (freedom), and Generosity (generosity) to mean 0 and standard deviation 1 in whr_std, then in the working chunk report each predictor's bivariate correlation with score (simple_slope) and with gdp (cor_with_gdp), ordered by simple_slope and formatted to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-5-answer
+#| echo: true
+whr_std <- whr |>
+  select(
+    score = `Ladder score`,
+    gdp = `Logged GDP per capita`,
+    support = `Social support`,
+    life_exp = `Healthy life expectancy`,
+    freedom = `Freedom to make life choices`,
+    generosity = Generosity
+  ) |>
+  mutate(across(everything(), \(x) (x - mean(x)) / sd(x)))
+
+whr_std |>
+  pivot_longer(-c(score, gdp), names_to = "predictor") |>
+  bind_rows(whr_std |> transmute(score, gdp, predictor = "gdp", value = gdp)) |>
+  summarize(
+    simple_slope = cor(score, value),
+    cor_with_gdp = cor(gdp, value),
+    .by = predictor
+  ) |>
+  arrange(desc(simple_slope)) |>
+  kable(digits = 3)
+```
+
+###
+
+Taken one at a time, `gdp` (`0.775`), `life_exp` (`0.770`), and `support` (`0.765`) all appear to raise happiness by three quarters of a standard deviation, because wealthier countries also enjoy much longer life expectancy (`cor_with_gdp = 0.848`) and stronger social support (`0.782`). Only multiple regression can separate their overlapping associations.
+
+### Exercise 6
+
+Because every column in `whr_std` has mean `0`, the regression plane passes through the origin and our multiple regression has six unknown parameters: five standardized slopes $\beta_1, \dots, \beta_5$ with $\text{Uniform}(-4, 4)$ priors plus residual standard deviation $\sigma$ with a $\text{Uniform}(0, 2)$ prior:
+
+$$
+\begin{aligned}
+\text{Score}_i =\ & \beta_1 \cdot \text{GDP}_i + \beta_2 \cdot \text{Support}_i + \beta_3 \cdot \text{Life Expectancy}_i \\
+&{} + \beta_4 \cdot \text{Freedom}_i + \beta_5 \cdot \text{Generosity}_i + \epsilon_i
+\end{aligned}
+$$
+
+Add a chunk that defines `log_post_mult()` and runs two chains with `set.seed(1)` (`n_iter = 10000`, `burn_in = 2000`, `step_sd = c(0.045, 0.040, 0.045, 0.035, 0.035, 0.025)`) from dispersed starting points into `whr_draws` (`16,000` retained draws), then summarize `draws`, `accept_rate`, `mean_gdp`, `mean_support`, and `mean_sigma` by `chain` in the working chunk to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-6
+#| echo: false
+learnr2::question(
+  "Because every column in whr_std has mean 0, the regression plane passes through the origin and our multiple regression has six unknown parameters: five standardized slopes with Uniform(-4, 4) priors plus residual standard deviation sigma with a Uniform(0, 2) prior. Add a chunk that defines log_post_mult() and runs two chains with set.seed(1) (n_iter = 10000, burn_in = 2000, step_sd = c(0.045, 0.040, 0.045, 0.035, 0.035, 0.025)) from dispersed starting points into whr_draws (16,000 retained draws), then summarize draws, accept_rate, mean_gdp, mean_support, and mean_sigma by chain in the working chunk to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-6-answer
+#| echo: true
+x_mat <- as.matrix(whr_std |> select(-score))
+y_std <- whr_std$score
+
+log_post_mult <- function(theta) {
+  b <- theta[1:5]
+  s <- theta[6]
+  if (any(b < -4 | b > 4) || s <= 0 || s > 2) return(-Inf)
+  sum(dnorm(y_std, mean = as.vector(x_mat %*% b), sd = s, log = TRUE))
+}
+
+set.seed(1)
+whr_draws <- bind_rows(
+  metropolis(
+    log_post_mult,
+    start = c(gdp = 0, support = 0, life_exp = 0, freedom = 0, generosity = 0, sigma = 0.6),
+    step_sd = c(0.045, 0.040, 0.045, 0.035, 0.035, 0.025),
+    n_iter = 10000,
+    burn_in = 2000
+  ) |> mutate(chain = "Chain 1"),
+  metropolis(
+    log_post_mult,
+    start = c(gdp = 0.5, support = 0.5, life_exp = 0.5, freedom = 0.5, generosity = 0, sigma = 0.8),
+    step_sd = c(0.045, 0.040, 0.045, 0.035, 0.035, 0.025),
+    n_iter = 10000,
+    burn_in = 2000
+  ) |> mutate(chain = "Chain 2")
+)
+
+whr_draws |>
+  summarize(
+    draws = n(),
+    accept_rate = first(accept_rate),
+    mean_gdp = mean(gdp),
+    mean_support = mean(support),
+    mean_sigma = mean(sigma),
+    .by = chain
+  ) |>
+  kable(digits = 3)
+```
+
+###
+
+Where a 50-point six-dimensional grid would require `15.6` billion parameter points (`2.39` trillion country likelihoods), `20,000` total Metropolis evaluations converge in a fraction of a second with `32.2%` and `33.1%` acceptance rates. Both chains settle on `mean_gdp` of `0.279` vs `0.278`, `mean_support` of `0.264` vs `0.267`, and `mean_sigma` of `0.519` vs `0.520`.
+
+### Exercise 7
+
+Summarize all six parameters across the `16,000` posterior draws in `whr_draws`. Replace the code in the working chunk so it computes `post_mean`, `post_sd`, and the 95% equal-tailed credible interval (`ci95_low` and `ci95_high`), joined with the ordinary least squares estimates `ols_est` from `lm(score ~ . - 1, data = whr_std)`, formatted to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-7
+#| echo: false
+learnr2::question(
+  "Summarize all six parameters across the 16,000 posterior draws in whr_draws. Replace the code in the working chunk so it computes post_mean, post_sd, and the 95% equal-tailed credible interval (ci95_low and ci95_high), joined with the ordinary least squares estimates ols_est from lm(score ~ . - 1, data = whr_std), formatted to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-7-answer
+#| echo: true
+ols_mult <- tidy(lm(score ~ . - 1, data = whr_std)) |>
+  select(parameter = term, ols_est = estimate) |>
+  bind_rows(tibble(parameter = "sigma", ols_est = sigma(lm(score ~ . - 1, data = whr_std))))
+
+whr_draws |>
+  select(gdp, support, life_exp, freedom, generosity, sigma) |>
+  pivot_longer(everything(), names_to = "parameter") |>
+  summarize(
+    post_mean = mean(value),
+    post_sd = sd(value),
+    ci95_low = quantile(value, 0.025),
+    ci95_high = quantile(value, 0.975),
+    .by = parameter
+  ) |>
+  left_join(ols_mult, by = "parameter") |>
+  kable(digits = 3)
+```
+
+###
+
+Every posterior mean agrees with `ols_est` within `0.006` standard-deviation units: `gdp` leads at `0.278` (`95%` interval `0.110` to `0.453`), followed closely by `support` (`0.265`, `0.131` to `0.402`), `life_exp` (`0.243`, `0.069` to `0.411`), and `freedom` (`0.222`, `0.122` to `0.325`). Because the 95% credible interval for `generosity` (`-0.018` to `0.170`) includes `0`, national generosity shows no clear independent association with life satisfaction once the other four factors are held constant.
+
+### Exercise 8
+
+Quantify how much joint adjustment shrinks each bivariate correlation and compute direct posterior probabilities for each slope. Replace the code in the working chunk so it joins each predictor's bivariate `simple_slope` with its controlled `post_mean`, computes `attenuation = simple_slope - post_mean`, `prob_positive = mean(value > 0)`, and `prob_gt_015 = mean(value > 0.15)`, ordered by `post_mean` and formatted to 3 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-8
+#| echo: false
+learnr2::question(
+  "Quantify how much joint adjustment shrinks each bivariate correlation and compute direct posterior probabilities for each slope. Replace the code in the working chunk so it joins each predictor's bivariate simple_slope with its controlled post_mean, computes attenuation = simple_slope - post_mean, prob_positive = mean(value > 0), and prob_gt_015 = mean(value > 0.15), ordered by post_mean and formatted to 3 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-8-answer
+#| echo: true
+biv_tbl <- whr_std |>
+  pivot_longer(-score, names_to = "parameter") |>
+  summarize(simple_slope = cor(score, value), .by = parameter)
+
+whr_draws |>
+  select(gdp, support, life_exp, freedom, generosity) |>
+  pivot_longer(everything(), names_to = "parameter") |>
+  summarize(
+    post_mean = mean(value),
+    prob_positive = mean(value > 0),
+    prob_gt_015 = mean(value > 0.15),
+    .by = parameter
+  ) |>
+  left_join(biv_tbl, by = "parameter") |>
+  mutate(attenuation = simple_slope - post_mean) |>
+  select(parameter, simple_slope, post_mean, attenuation, prob_positive, prob_gt_015) |>
+  arrange(desc(post_mean)) |>
+  kable(digits = 3)
+```
+
+###
+
+Controlling for all five predictors simultaneously cuts the apparent slopes of `gdp`, `support`, and `life_exp` by roughly `0.50` standard deviations each (`attenuation` of `0.497`, `0.500`, and `0.527`), splitting shared national prosperity across its distinct social and health channels. Even after adjustment, `gdp`, `support`, and `freedom` exceed `0.15` standard deviations with probabilities of `0.936`, `0.954`, and `0.919`, compared with only `0.060` for `generosity`.
+
+### Exercise 9
+
+Use `whr_draws` to generate country-level posterior predictive intervals on the original `0`–`10` Cantril ladder for `"Finland"`, `"Costa Rica"`, `"Botswana"`, `"India"`, and `"Afghanistan"`. Replace the code in the working chunk: start with `set.seed(1)`, sample `4,000` parameter draws from `whr_draws`, simulate noisy standardized outcomes $X_i \beta + \mathcal{N}(0, \sigma)$ rescaled by the mean and standard deviation of `Ladder score`, and display `country`, `observed`, `pred_mean`, `pred_low` (5th percentile), and `pred_high` (95th percentile) to 2 decimal places with `kable()`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-9
+#| echo: false
+learnr2::question(
+  "Use whr_draws to generate country-level posterior predictive intervals on the original 0-10 Cantril ladder for \"Finland\", \"Costa Rica\", \"Botswana\", \"India\", and \"Afghanistan\". Replace the code in the working chunk: start with set.seed(1), sample 4,000 parameter draws from whr_draws, simulate noisy standardized outcomes X_i * beta + Normal(0, sigma) rescaled by mean and sd of Ladder score, and display country, observed, pred_mean, pred_low (5th percentile), and pred_high (95th percentile) to 2 decimal places with kable(). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  type = "reflection",
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-9-answer
+#| echo: true
+score_mean <- mean(whr$`Ladder score`)
+score_sd   <- sd(whr$`Ladder score`)
+
+set.seed(1)
+sub_draws <- whr_draws |> slice_sample(n = 4000)
+b_mat <- as.matrix(sub_draws |> select(gdp, support, life_exp, freedom, generosity))
+
+match(c("Finland", "Costa Rica", "Botswana", "India", "Afghanistan"), whr$`Country name`) |>
+  map_dfr(\(idx) {
+    lin_std <- as.vector(b_mat %*% x_mat[idx, ])
+    y_sim <- score_mean + score_sd * (lin_std + rnorm(nrow(b_mat), mean = 0, sd = sub_draws$sigma))
+    tibble(
+      country = whr$`Country name`[idx],
+      observed = whr$`Ladder score`[idx],
+      pred_mean = mean(y_sim),
+      pred_low = quantile(y_sim, 0.05),
+      pred_high = quantile(y_sim, 0.95)
+    )
+  }) |>
+  kable(digits = 2)
+```
+
+###
+
+Costa Rica's high social support and personal freedom lift its `pred_mean` to `6.32` (`90%` predictive interval `5.33` to `7.25`), comfortably covering its `7.12` observed score despite middle-tier GDP, and Afghanistan (`2.57`) sits near its `2.88` prediction. By contrast, Botswana (`3.48` vs `5.23` predicted, below `pred_low = 4.29`) and India (`3.57` vs `4.92` predicted) fall well below their `90%` intervals, showing that residual `sigma = 0.520` (`0.58` ladder points) still reflects substantial unmodeled country conditions.
+
+### Exercise 10
+
+Replace the table in the working chunk with a coefficient forest plot of the five standardized predictors from `whr_draws`, plotting each predictor's posterior mean and 95% credible interval with `geom_pointrange()` alongside a dashed vertical zero reference line (`geom_vline(xintercept = 0, linetype = "dashed")`). Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-10
+#| echo: false
+learnr2::question(
+  "Replace the table in the working chunk with a coefficient forest plot of the five standardized predictors from whr_draws, plotting each predictor's posterior mean and 95% credible interval with geom_pointrange() alongside a dashed vertical zero reference line (geom_vline(xintercept = 0, linetype = \"dashed\")). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-10-answer
+#| echo: true
+#| fig-alt: "Forest plot of posterior means and 95% credible intervals for five standardized predictors of World Happiness Report ladder scores, with a dashed vertical line at zero. GDP, social support, life expectancy, and freedom all sit well to the right of zero between 0.22 and 0.28, while generosity centers near 0.08 with its interval crossing zero."
+whr_draws |>
+  select(gdp, support, life_exp, freedom, generosity) |>
+  pivot_longer(everything(), names_to = "parameter") |>
+  summarize(
+    mean = mean(value),
+    low = quantile(value, 0.025),
+    high = quantile(value, 0.975),
+    .by = parameter
+  ) |>
+  ggplot(aes(x = mean, y = parameter, xmin = low, xmax = high)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange()
+```
+
+###
+
+Four standardized slopes cluster tightly between `0.222` and `0.278` well to the right of zero, whereas `generosity` sits near `0.077` with its lower tail extending to `-0.018`. Notice how `freedom` (`0.122` to `0.325`) has a noticeably narrower interval than `gdp` (`0.110` to `0.453`) or `life_exp` (`0.069` to `0.411`) because personal freedom is much less collinear with national income.
+
+### Exercise 11
+
+Improve the posterior forest plot. Replace variable codes with human-readable labels ordered by posterior mean, draw both thick `50%` and thin `95%` credible intervals with `geom_linerange()` plus posterior mean points colored by whether the `95%` interval excludes zero, apply `theme_minimal()`, and add a Title Case title, a takeaway subtitle, human-readable axis labels, and a source caption. Render.
+
+Take a screenshot of the plot in your rendered page and paste it below.
+
+```{r}
+#| label: world-happiness-and-multiple-regression-11
+#| echo: false
+learnr2::question(
+  "Improve the posterior forest plot. Replace variable codes with human-readable labels ordered by posterior mean, draw both thick 50% and thin 95% credible intervals with geom_linerange() plus posterior mean points colored by whether the 95% interval excludes zero, apply theme_minimal(), and add a Title Case title, a takeaway subtitle, human-readable axis labels, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  type = "reflection",
+  allow_image = TRUE,
+  allow_text = FALSE,
+  show_text = FALSE
+)
+```
+
+###
+
+```{r}
+#| label: world-happiness-and-multiple-regression-11-answer
+#| echo: true
+#| fig-alt: "Polished forest plot of standardized Bayesian multiple regression coefficients predicting Cantril happiness ladder scores across 153 countries, showing posterior means with thick 50% and thin 95% credible intervals. Logged GDP per Capita (0.28), Social Support (0.27), Healthy Life Expectancy (0.24), and Freedom of Choice (0.22) all exclude zero, while Generosity (0.08) straddles the dashed zero line."
+whr_draws |>
+  select(
+    `Logged GDP per Capita` = gdp,
+    `Social Support` = support,
+    `Healthy Life Expectancy` = life_exp,
+    `Freedom of Choice` = freedom,
+    `Generosity` = generosity
+  ) |>
+  pivot_longer(everything(), names_to = "predictor") |>
+  summarize(
+    mean = mean(value),
+    q025 = quantile(value, 0.025),
+    q25 = quantile(value, 0.25),
+    q75 = quantile(value, 0.75),
+    q975 = quantile(value, 0.975),
+    .by = predictor
+  ) |>
+  mutate(
+    predictor = fct_reorder(predictor, mean),
+    evidence = if_else(q025 > 0, "95% CI Above Zero", "95% CI Includes Zero")
+  ) |>
+  ggplot(aes(x = mean, y = predictor, color = evidence)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey45") +
+  geom_linerange(aes(xmin = q025, xmax = q975), linewidth = 0.7) +
+  geom_linerange(aes(xmin = q25, xmax = q75), linewidth = 2.0) +
+  geom_point(size = 2.8) +
+  scale_color_manual(values = c("95% CI Above Zero" = "steelblue4", "95% CI Includes Zero" = "grey50")) +
+  theme_minimal() +
+  labs(
+    title = "Posterior Standardized Predictors of National Happiness",
+    subtitle = "GDP, social support, life expectancy, and freedom drive happiness while generosity overlaps zero",
+    x = "Standardized Slope (SD Change in Ladder Score per 1 SD Predictor)",
+    y = NULL,
+    color = NULL,
+    caption = "153 countries across 16,000 Metropolis draws (thick bars = 50% CI, thin bars = 95% CI)\nSource: World Happiness Report 2020 (Gallup World Poll)"
+  )
+```
+
+###
+
+If our only goal were point estimates of regression slopes, ordinary least squares would give nearly identical numbers with less effort. Bayesian MCMC earns its keep when we propagate the full joint posterior of $(\beta_1, \dots, \beta_5, \sigma)$ into predictive intervals and downstream decision analysis.
+
+## Summary
+
+This tutorial covered [Chapter 19: MCMC](https://allendowney.github.io/ThinkBayes2/chap19_v3.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to check generative models with prior predictive distributions, sample multi-parameter posteriors in R with the Metropolis algorithm, and fit a six-parameter Bayesian multiple regression to national happiness data.
+
+MCMC handles multi-parameter models that cannot be computed on a discrete grid, yet that power comes with trade-offs. Samplers are sensitive to parameter correlations, prior bounds, and proposal scales, requiring burn-in diagnostics, acceptance checks, and multiple chains to trust their output, so building a simpler grid model first gives a valuable benchmark before scaling up to MCMC.
+
+For a broader look at cross-national income and subjective well-being, read Esteban Ortiz-Ospina and Max Roser's ["Happiness and Life Satisfaction"](https://ourworldindata.org/happiness-and-life-satisfaction) at Our World in Data and Chapter 2 of the [World Happiness Report 2020](https://worldhappiness.report/ed/2020/social-environments-for-world-happiness/). For modern Hamiltonian Monte Carlo and the No-U-Turn Sampler in R, see the **[rstanarm](https://mc-stan.org/rstanarm/)** documentation at Stan.
+
+Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+### Exercise 1
+
+Render one last time. Your page should show your two plots. Commit and push.
+
+Open your repo on GitHub, click `analysis.qmd`, and paste the URL of that page below.
+
+```{r}
+#| label: summary-1
+#| echo: false
+learnr2::question(
+  "Render one last time. Your page should show your two plots. Commit and push. Open your repo on GitHub, click analysis.qmd, and paste the URL of that page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://github.com/your-github-username/mcmc/blob/main/analysis.qmd
+```
+
+###
+
+Checking prior predictive simulations before conditioning on data and comparing multiple chains afterward catches parameterization bugs early, before you interpret posterior intervals.
+
+### Exercise 2
+
+Publish your analysis to GitHub Pages. In a bash Terminal, run:
+
+```bash
+quarto publish gh-pages analysis.qmd
+```
+
+Paste the URL of your published page below.
+
+```{r}
+#| label: summary-2
+#| echo: false
+learnr2::question(
+  "Publish your analysis to GitHub Pages. In a bash Terminal, run: quarto publish gh-pages analysis.qmd. Paste the URL of your published page below.",
+  type = "reflection_editable",
+  show_text = FALSE
+)
+```
+
+###
+
+```{.output}
+https://your-github-username.github.io/mcmc/
+```
+
+###
+
+In the final chapter, Approximate Bayesian Computation extends simulation-based inference to models whose likelihood functions are too expensive or intractable to evaluate directly.
+
+## Your Answers
+
+```{r}
+#| label: your-answers-1
+#| echo: false
+learnr2::question(
+  "How many minutes, approximately, did it take you to complete this
+  tutorial? For example, an hour and a half would be 90 minutes.",
+  type = "reflection_editable",
+  validate = "integer"
+)
+```
+
+```{r}
+#| label: your-answers-2
+#| echo: false
+learnr2::download_answers_button(filename_prefix = "mcmc")
+```

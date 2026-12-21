@@ -1,0 +1,37 @@
+Package: think.bayes
+Title: Tutorials for Think Bayes, in R
+Version: 0.1.0
+Authors@R:
+    c(
+    person(given = "David",
+           family = "Kane",
+           role = c("aut", "cre", "cph"),
+           email = "dave.kane@gmail.com",
+           comment = c(ORCID = "0000-0002-6660-3934")))
+Description: Collection of tutorials, one per chapter, accompanying
+    'Think Bayes' (2nd edition) by Allen B. Downey. Students work through
+    each chapter's ideas in R, using AI to build an analysis in their own
+    Quarto document. Built with the 'learnr2' package: each tutorial is a
+    Quarto document rendered to a static web page.
+Depends: R (>= 4.2.0)
+License: MIT + file LICENSE
+Copyright: See file inst/COPYRIGHTS for the sentences from 'Think Bayes',
+    which are under CC BY-NC-SA 4.0 and may not be used commercially.
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Config/testthat/edition: 3
+BugReports: https://github.com/learnr2-tutorials/think.bayes/issues
+URL: https://learnr2-tutorials.github.io/think.bayes/, https://github.com/learnr2-tutorials/think.bayes
+Imports:
+    learnr2
+Suggests:
+    broom,
+    knitr,
+    mvtnorm,
+    quarto,
+    scales,
+    survival,
+    testthat,
+    tidyverse
+SystemRequirements: Quarto command line tool
+    (https://github.com/quarto-dev/quarto-cli).
