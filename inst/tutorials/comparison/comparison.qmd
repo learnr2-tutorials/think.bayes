@@ -30,7 +30,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 11: Comparison](https://allendowney.github.io/ThinkBayes2/chap11.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to build two-dimensional joint distributions on a grid, update them with comparison data, and extract marginal and conditional posteriors to infer heights and Elo chess ratings in R.
+This tutorial covers [Chapter 11: Comparison](https://allendowney.github.io/ThinkBayes2/chap11.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will build joint distributions of two unknowns on a grid, update them with a comparison, and pull out marginal and conditional posteriors, first for two men's heights and then for two chess players' Elo ratings. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -68,7 +68,7 @@ analysis_files
 
 ###
 
-Joint distributions are the essential tool for Bayesian problems with more than one unknown variable. This tutorial uses them first to infer two people's heights from seeing who stands taller, and then to update two chess players' skill ratings from the outcome of a single game.
+Joint distributions are the essential tool for Bayesian problems with more than one unknown variable. Here we use them to infer two people's heights from who stands taller, and two chess players' ratings from one game.
 
 ### Exercise 2
 
@@ -97,15 +97,15 @@ library(scales)
 
 ###
 
-Within **tidyverse**, **[tidyr](https://tidyr.tidyverse.org/)** builds Cartesian grids of every parameter pair so **[dplyr](https://dplyr.tidyverse.org/)** and **[ggplot2](https://ggplot2.tidyverse.org/)** can update, summarize, and plot joint distributions just like one-variable tables.
+Within the **tidyverse**, **[tidyr](https://tidyr.tidyverse.org/)** builds a grid of every pair of values, so that **[dplyr](https://dplyr.tidyverse.org/)** and **[ggplot2](https://ggplot2.tidyverse.org/)** can update, summarize, and plot a joint distribution just like a one-variable table.
 
 ## Joint distributions of height
 
-Suppose we choose two men at random from the adult male population of the United States, call them `A` and `B`, and observe only that `A` is taller than `B`. To estimate how tall `A` is, we build a joint distribution over every pair of heights and update it with that comparison.
+Suppose we choose two adult men in the United States at random, call them `A` and `B`, and see only that `A` is taller than `B`. To estimate their heights, we build a joint distribution over every pair of heights and update it with that comparison.
 
 ### Exercise 1
 
-Many two-variable calculations start by pairing every element of one sequence with every element of another. Start a new chunk in `analysis.qmd` that constructs a tibble of every pair from `x = c(1, 3, 5)` and `y = c(2, 4)` and adds columns for their product (`x * y`), their sum (`x + y`), and whether `x > y`. Render.
+Start a new chunk with a tibble of every pair of `x`, from 1, 3, and 5, and `y`, from 2 and 4. Add each pair's product, its sum, and whether `x` is greater than `y`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -113,7 +113,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that constructs a tibble of every pair from x = c(1, 3, 5) and y = c(2, 4) and adds columns for their product (x * y), their sum (x + y), and whether x > y. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk with a tibble of every pair of x, from 1, 3, and 5, and y, from 2 and 4. Add each pair's product, its sum, and whether x is greater than y. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -134,11 +134,11 @@ expand_grid(x = c(1, 3, 5), y = c(2, 4)) |>
 
 ###
 
-Pairing `3` values of `x` with `2` values of `y` creates all `6` combinations in tidy long form, where products range from `2` to `20`. Exactly `3` of the `6` rows satisfy `x > y`, which is the logical test we will use for height comparisons.
+Pairing 3 values of `x` with 2 values of `y` gives all 6 combinations, one per row. Testing in each row whether `x` is greater than `y` is how we will compare two heights.
 
 ### Exercise 2
 
-Adult male heights in the United States have a mean of `178` cm and a standard deviation of `7.7` cm, which a normal distribution approximates well. Replace the code in that chunk with a tibble of `height` values from `154` to `202` cm in steps of `0.5` cm, compute the normal probability density at each height, normalize those densities into a `prior` column summing to `1`, and display a formatted table with the grid point count, prior mean, and prior standard deviation rounded to two decimal places. Render.
+Adult male heights in the United States are roughly normal, with a mean of 178 cm and a standard deviation of 7.7 cm. Replace the code with a normal prior on a grid of `height` from 154 to 202 cm, in steps of 0.5. Show the number of grid points and the prior's mean and standard deviation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -146,7 +146,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk with a tibble of height values from 154 to 202 cm in steps of 0.5 cm, compute the normal probability density at each height (mean 178, standard deviation 7.7), normalize those densities into a prior column summing to 1, and display a formatted table with the grid point count, prior mean, and prior standard deviation rounded to two decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Adult male heights in the United States are roughly normal, with a mean of 178 cm and a standard deviation of 7.7 cm. Replace the code with a normal prior on a grid of height from 154 to 202 cm, in steps of 0.5. Show the number of grid points and the prior's mean and standard deviation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -172,15 +172,11 @@ tibble(height = seq(154, 202, by = 0.5)) |>
 
 ###
 
-Probability densities are not probabilities on their own, so dividing by their sum converts the `97` grid evaluations into a discrete distribution centered at `178.00` cm. Because the grid stops `24` cm (`3.1` standard deviations) from the mean on both ends, its discrete standard deviation is `7.63` cm rather than `7.70` cm.
+Densities are not probabilities, so we divide by their sum to turn the 97 grid values into a distribution. Because the grid cuts off the normal's tails, its standard deviation is 7.63 cm rather than 7.7.
 
 ### Exercise 3
 
-Before we compare `A` and `B`, knowing one man's height tells us nothing about the other's, so their heights are independent:
-
-$$P(A_x \text{ and } B_y) = P(A_x) \cdot P(B_y)$$
-
-Replace the code in that chunk to build a joint grid of heights `a` and `b` (both `154` to `202` cm by `0.5` cm), compute the normalized joint `prior` from the product of their normal densities (`mean = 178`, `sd = 7.7`), and display a formatted table showing the number of pairs, total probability, and the prior probabilities that `a > b`, `a == b`, and `a < b` rounded to three decimal places. Render.
+Before we compare them, one man's height tells us nothing about the other's. Replace the code with an independent joint prior for heights `a` and `b`, each on the same grid. Show the number of pairs, the total probability, and the prior probabilities that `a` is greater than, equal to, and less than `b`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -188,7 +184,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to build a joint grid of heights a and b (both 154 to 202 cm by 0.5 cm), compute the normalized joint prior from the product of their normal densities (mean = 178, sd = 7.7), and display a formatted table showing the number of pairs, total probability, and the prior probabilities that a > b, a == b, and a < b rounded to three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Before we compare them, one man's height tells us nothing about the other's. Replace the code with an independent joint prior for heights a and b, each on the same grid. Show the number of pairs, the total probability, and the prior probabilities that a is greater than, equal to, and less than b. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -219,11 +215,11 @@ expand_grid(
 
 ###
 
-Across all `9,409` height pairs (`97 * 97`), the joint prior sums to `1.000` and splits symmetrically with `0.491` on `a > b` and `0.491` on `a < b`. On a `0.5` cm grid, exact grid ties (`a == b`) hold the remaining `0.018` of probability along the diagonal.
+Independence means $P(A_x \text{ and } B_y) = P(A_x) \cdot P(B_y)$. The prior puts 0.491 on `a` greater than `b`, the same on `a` less than `b`, and 0.018 on exact ties.
 
 ### Exercise 4
 
-Now update the joint prior with the observation that `A` is taller than `B`. Modify that chunk so it sets `likelihood` to `1` where `a > b` and `0` elsewhere, computes `unnorm = prior * likelihood` and `posterior = unnorm / sum(unnorm)`, filters to rows where `a == 180` and `b` is between `178` and `182`, and displays `a`, `b`, `prior`, `likelihood`, and `posterior` rounded to five decimal places. Render.
+Now update the joint prior with the observation that `A` is taller than `B`. To check the result, show the prior, likelihood, and posterior for the pairs where `a` is 180 and `b` is between 178 and 182. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -231,7 +227,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-4
 #| echo: false
 learnr2::question(
-  "Modify that chunk so it sets likelihood to 1 where a > b and 0 elsewhere, computes unnorm = prior * likelihood and posterior = unnorm / sum(unnorm), filters to rows where a == 180 and b is between 178 and 182, and displays a, b, prior, likelihood, and posterior rounded to five decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now update the joint prior with the observation that A is taller than B. To check the result, show the prior, likelihood, and posterior for the pairs where a is 180 and b is between 178 and 182. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -260,11 +256,11 @@ expand_grid(
 
 ###
 
-Every pair with `b >= 180` receives zero likelihood and drops to `0.00000` posterior probability. Below `180` cm, each surviving prior probability (such as `0.00065` at `b = 178`) roughly doubles to `0.00133` after dividing by the `0.491` probability of the data.
+The likelihood is 1 where `a` is greater than `b` and 0 elsewhere, so every pair with `b` of 180 or more drops to 0. Each surviving probability roughly doubles, because we divide by 0.491, the probability of the data.
 
 ### Exercise 5
 
-Replace the filter and table at the end of that chunk with a heatmap of the joint `posterior` across `a` on the x-axis and `b` on the y-axis, overlaid with white contour lines of equal probability and equal scaling on both axes. Render.
+Replace the table with a heatmap of the joint posterior, with `a` on the x-axis and `b` on the y-axis, contour lines, and equal scales on both axes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -272,7 +268,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: joint-distributions-of-height-5
 #| echo: false
 learnr2::question(
-  "Replace the filter and table at the end of that chunk with a heatmap of the joint posterior across a on the x-axis and b on the y-axis, overlaid with white contour lines of equal probability and equal scaling on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a heatmap of the joint posterior, with a on the x-axis and b on the y-axis, contour lines, and equal scales on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -304,11 +300,11 @@ expand_grid(
 
 ###
 
-All pairs above the diagonal `a = b`, where `B` is at least as tall as `A`, have been eliminated. Below the diagonal, the semicircular contours preserve the shape of the normal prior near `(178, 178)` while concentrating all `100%` of the mass in the lower-right triangle.
+Every pair above the diagonal, where `B` is at least as tall as `A`, is gone. Below it, the contours keep the round shape of the normal prior.
 
 ### Exercise 6
 
-Extracting the distribution of one variable from a joint distribution by summing across the other variable gives a *marginal distribution*. Replace the plot at the end of that chunk with a formatted summary table reporting the marginal posterior probability that `a == 180` (to four decimal places) alongside the marginal posterior means and standard deviations of `A` and `B` (to two decimal places). Render.
+Summing a joint distribution over one variable gives the *marginal distribution* of the other. Replace the plot with a table of the marginal posterior means and standard deviations of `A` and `B`, and the probability that `a` is 180. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -316,7 +312,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-6
 #| echo: false
 learnr2::question(
-  "Replace the plot at the end of that chunk with a formatted summary table reporting the marginal posterior probability that a == 180 alongside the marginal posterior means and standard deviations of A and B. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Summing a joint distribution over one variable gives the marginal distribution of the other. Replace the plot with a table of the marginal posterior means and standard deviations of A and B, and the probability that a is 180. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -349,11 +345,11 @@ expand_grid(
 
 ###
 
-Summing all rows with `a == 180` yields a `0.0302` (`3.02%`) probability for that grid value. Observing `A` taller than `B` pushes `A`'s posterior mean up by `4.40` cm to `182.40` cm, pulls `B`'s down to `173.60` cm, and narrows both standard deviations from `7.63` cm to `6.28` cm.
+Seeing `A` taller than `B` pushes `A`'s mean up to 182.40 cm and pulls `B`'s down to 173.60 cm. Both standard deviations narrow, too.
 
 ### Exercise 7
 
-Although `A` and `B` were independent in the prior, they are dependent in the posterior because measuring `A` now bounds `B`. Modify the chunk so it filters the joint posterior to `a == 170`, renormalizes those probabilities for `B` to sum to `1`, and displays a formatted table of `B`'s conditional posterior mean, standard deviation, and maximum possible height rounded to two decimal places. Render.
+`A` and `B` were independent in the prior, but not in the posterior. Suppose we measure `A` at 170 cm. Change the code to show the *conditional* distribution of `B`, given that `a` is 170: its mean, standard deviation, and largest possible value. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -361,7 +357,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-of-height-7
 #| echo: false
 learnr2::question(
-  "Modify the chunk so it filters the joint posterior to a == 170, renormalizes those probabilities for B to sum to 1, and displays a formatted table of B's conditional posterior mean, standard deviation, and maximum possible height rounded to two decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "A and B were independent in the prior, but not in the posterior. Suppose we measure A at 170 cm. Change the code to show the conditional distribution of B, given that a is 170: its mean, standard deviation, and largest possible value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -394,19 +390,44 @@ expand_grid(
 
 ###
 
-Finding that `A` is only `170` cm tall truncates `B`'s conditional distribution at `169.50` cm. That upper bound pulls `B`'s expected height down from `173.60` cm to `165.89` cm and cuts `B`'s uncertainty nearly in half to `3.19` cm.
+A *conditional distribution* fixes one variable at a value and renormalizes the other. Knowing that `A` is 170 cm caps `B` at 169.50 cm and pulls `B`'s mean down to 165.89 cm.
 
 ### Exercise 8
 
-Now solve the chapter's reverse conditional exercise: suppose instead we measure `B` and find `b == 180` cm. Modify that chunk to filter the joint posterior to `b == 180`, renormalize the probabilities for `A`, and display `A`'s conditional posterior mean, standard deviation, and minimum possible height rounded to two decimal places. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between a marginal distribution and a conditional distribution?
 
 ```{r}
 #| label: joint-distributions-of-height-8
 #| echo: false
 learnr2::question(
-  "Modify that chunk to filter the joint posterior to b == 180, renormalize the probabilities for A, and display A's conditional posterior mean, standard deviation, and minimum possible height rounded to two decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between a marginal distribution and a conditional distribution?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A marginal distribution sums the joint distribution over the other variable. A conditional distribution fixes the other variable at one value and renormalizes what is left.
+
+###
+
+In general, you cannot build a joint distribution from two marginal distributions. Independence is the special case where multiplying the marginals works.
+
+### Exercise 9
+
+Now suppose instead that we measure `B` at 180 cm. Change the code to show `A`'s conditional distribution, given that `b` is 180: its mean, standard deviation, and smallest possible value. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: joint-distributions-of-height-9
+#| echo: false
+learnr2::question(
+  "Now suppose instead that we measure B at 180 cm. Change the code to show A's conditional distribution, given that b is 180: its mean, standard deviation, and smallest possible value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -415,7 +436,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-of-height-8-answer
+#| label: joint-distributions-of-height-9-answer
 #| echo: true
 expand_grid(
   a = seq(154, 202, by = 0.5),
@@ -439,19 +460,19 @@ expand_grid(
 
 ###
 
-Knowing `B` is `180` cm forces `A` to be at least `180.50` cm and raises `A`'s conditional mean to `185.61` cm. Notice that `A`'s conditional standard deviation (`4.16` cm) is wider than `B`'s was at `a == 170` (`3.19` cm), because `180` cm slices near the middle of the `178` cm bell curve rather than far into a tail.
+Knowing that `B` is 180 cm forces `A` to be at least 180.50 cm and raises `A`'s mean to 185.61 cm. This slice is wider than the last one, because it cuts near the middle of the bell curve rather than in a tail.
 
-### Exercise 9
+### Exercise 10
 
-Suppose we have only observed `a > b` (without measuring `B`), and next we compare `A` with a randomly chosen adult woman `C` in the United States, where female heights have mean `163` cm and standard deviation `7.3` cm, observing `a - c >= 15`. Replace the conditional filter in that chunk so you extract `A`'s marginal posterior from `a > b`, pair it on a new grid with `c` from `139` to `187` cm by `0.5` cm, update with `a - c >= 15`, and display a formatted table of the observation probability and the new posterior means and standard deviations for `A` and `C` rounded to two decimal places. Render.
+Go back to knowing only that `A` is taller than `B`. Now compare `A` with a random woman, `C`, with a normal prior of mean 163 cm and standard deviation 7.3, on a grid from 139 to 187 cm. Update on `A` being at least 15 cm taller than `C`, and summarize. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-of-height-9
+#| label: joint-distributions-of-height-10
 #| echo: false
 learnr2::question(
-  "Replace the conditional filter in that chunk so you extract A's marginal posterior from a > b, pair it on a new grid with c from 139 to 187 cm by 0.5 cm (normal prior with mean 163 and standard deviation 7.3), update with a - c >= 15, and display a formatted table of the observation probability and the new posterior means and standard deviations for A and C rounded to two decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Go back to knowing only that A is taller than B. Now compare A with a random woman, C, with a normal prior of mean 163 cm and standard deviation 7.3, on a grid from 139 to 187 cm. Update on A being at least 15 cm taller than C, and summarize. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -460,7 +481,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-of-height-9-answer
+#| label: joint-distributions-of-height-10-answer
 #| echo: true
 expand_grid(
   a = seq(154, 202, by = 0.5),
@@ -493,19 +514,19 @@ expand_grid(
 
 ###
 
-Because `A`'s mean after the first comparison (`182.40` cm) already exceeded `C`'s prior mean (`163.00` cm) by `19.40` cm, seeing `a - c >= 15` had a `0.68` probability before we looked. Even so, ruling out tall-`C` and short-`A` pairs nudges `A`'s expected height up to `184.51` cm (`SD = 5.64` cm) and pulls `C`'s down to `160.12` cm (`SD = 6.09` cm).
+`A`'s mean was already 19.40 cm above `C`'s, so the observation had a probability of 0.68 before we looked. Even so, it nudges `A`'s mean up to 184.51 cm.
 
-### Exercise 10
+### Exercise 11
 
-Return to the first comparison (`a > b` for two US adult men) and replace the second-comparison steps in that chunk with a line plot showing three curves on the same axes: the shared `Prior` and the marginal posteriors `Posterior for A` and `Posterior for B` across `height`. Render.
+Return to the first comparison. Replace the code with a line plot of three curves on the same axes: the prior and the marginal posteriors for `A` and `B`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: joint-distributions-of-height-10
+#| label: joint-distributions-of-height-11
 #| echo: false
 learnr2::question(
-  "Return to the first comparison (a > b for two US adult men) and replace the second-comparison steps in that chunk with a line plot showing three curves on the same axes: the shared Prior and the marginal posteriors Posterior for A and Posterior for B across height. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Return to the first comparison. Replace the code with a line plot of three curves on the same axes: the prior and the marginal posteriors for A and B. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -516,7 +537,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-of-height-10-answer
+#| label: joint-distributions-of-height-11-answer
 #| echo: true
 #| fig-alt: "Line plot of discrete probability against height from 154 to 202 cm for three curves: Prior peaking near 0.026 at 178 cm, Posterior for B peaking near 0.032 at 174 cm, and Posterior for A peaking near 0.032 at 182 cm."
 expand_grid(
@@ -546,19 +567,19 @@ expand_grid(
 
 ###
 
-`Posterior for A` shifts right to peak near `182` cm and `Posterior for B` shifts left to peak near `174` cm. Because both posteriors are narrower (`SD = 6.28` cm) than the `Prior` (`SD = 7.63` cm), their peaks reach `0.032` compared with the prior's `0.026`.
+The posterior for `A` shifts right to peak near 182 cm, and the posterior for `B` shifts left to near 174 cm. Both are narrower than the prior, so their peaks are higher.
 
-### Exercise 11
+### Exercise 12
 
-Improve the line plot. Draw `Prior` with a dashed line and both posteriors with solid lines, format the y-axis probabilities as percentages, and order the legend cleanly without a legend title. Add a Title Case title, human-readable axis labels, a subtitle stating how far apart the comparison shifts `A` and `B` on average, and a caption naming the grid and source, using a minimal theme. Render.
+Improve the plot. Draw the prior with a dashed line and show the y-axis as percentages. Add a title, axis labels, a subtitle stating how far apart the comparison moves `A` and `B`, a caption naming the grid and source, and a theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: joint-distributions-of-height-11
+#| label: joint-distributions-of-height-12
 #| echo: false
 learnr2::question(
-  "Improve the line plot. Draw Prior with a dashed line and both posteriors with solid lines, format the y-axis probabilities as percentages, and order the legend cleanly without a legend title. Add a Title Case title, human-readable axis labels, a subtitle stating how far apart the comparison shifts A and B on average, and a caption naming the grid and source, using a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Draw the prior with a dashed line and show the y-axis as percentages. Add a title, axis labels, a subtitle stating how far apart the comparison moves A and B, a caption naming the grid and source, and a theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -569,7 +590,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-of-height-11-answer
+#| label: joint-distributions-of-height-12-answer
 #| echo: true
 #| fig-alt: "Line chart of height probabilities from 154 to 202 cm for two US adult men. Observing A taller than B shifts their expected heights 8.8 cm apart, from a shared dashed prior peaking at 2.6% at 178 cm to solid posteriors peaking at 3.2% near 174 cm for B and 182 cm for A."
 expand_grid(
@@ -623,9 +644,34 @@ expand_grid(
 
 ###
 
-Without a tape measure, a single ordering observation splits two identical `178.0` cm priors into posteriors centered `8.8` cm apart (`182.4` cm vs `173.6` cm). Yet the curves still overlap heavily between `170` cm and `186` cm because a relative comparison leaves absolute scale uncertain.
+Without a tape measure, one comparison splits two identical priors into posteriors 8.8 cm apart. The curves still overlap heavily, because a comparison leaves absolute height uncertain.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: joint-distributions-of-height-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the prior for both men's heights and the posteriors for A and B after we see that A is taller. The comparison shifts their expected heights 8.8 cm apart.
+
+###
+
+The height comparison uses a sharp likelihood of 0 or 1, because the taller person always looks taller.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -636,7 +682,7 @@ Compare heights on a joint grid
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-of-height-12
+#| label: joint-distributions-of-height-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push: Compare heights on a joint grid. In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -654,19 +700,19 @@ a7c03f4 Initial commit
 
 ###
 
-Height comparison uses a sharp `0`-or-`1` likelihood because the taller person always appears taller. Sporting contests are noisier: a weaker player can still beat a stronger opponent, which replaces the step cutoff with a smooth probabilistic likelihood.
+Sporting contests are noisier than heights, because a weaker player can still beat a stronger one. That replaces the sharp cutoff with a smooth likelihood.
 
 ## Updating chess ratings with Elo
 
-The Elo rating system quantifies player skill in games such as chess by linking the rating gap between players `A` and `B` to the probability that `A` wins:
+The Elo rating system links the rating gap between two chess players, `A` and `B`, to the probability that `A` wins:
 
 $$P(\text{A beats B}) = \frac{1}{1 + 10^{(R_B - R_A)/400}}$$
 
-Suppose `A` enters a match rated `1600` and `B` enters rated `1800`, each with a normal prior standard deviation of `100` points, and `A` pulls off an upset win.
+Suppose `A` is rated 1600 and `B` 1800, each with a normal prior standard deviation of 100 points, and `A` wins an upset.
 
 ### Exercise 1
 
-Keep your finished height plot chunk in `analysis.qmd` and start a new chunk below it. Create a tibble of rating differences `diff = c(-400, -200, -100, 0, 100, 200, 400)` where `diff` represents $R_A - R_B$, compute `win_prob = 1 / (1 + 10^(-diff / 400))`, and display a formatted table rounded to three decimal places. Render.
+Keep your height plot, and start a new chunk below it. Show the Elo probability that `A` wins for rating differences of -400, -200, -100, 0, 100, 200, and 400 points. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -674,7 +720,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-1
 #| echo: false
 learnr2::question(
-  "Keep your finished height plot chunk in analysis.qmd and start a new chunk below it. Create a tibble of rating differences diff = c(-400, -200, -100, 0, 100, 200, 400) where diff represents R_A - R_B, compute win_prob = 1 / (1 + 10^(-diff / 400)), and display a formatted table rounded to three decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep your height plot, and start a new chunk below it. Show the Elo probability that A wins for rating differences of -400, -200, -100, 0, 100, 200, and 400 points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -692,11 +738,11 @@ tibble(diff = c(-400, -200, -100, 0, 100, 200, 400)) |>
 
 ###
 
-The constants `10` and `400` set the Elo scale so a `+100`-point edge gives a `0.640` win probability and a `+400`-point edge gives `0.909` (`10` to `1` odds). At `diff = -200` (`1600` vs `1800`), `A` would have a `0.240` chance of winning if both ratings were exact.
+On the Elo scale, a 100-point edge gives a 0.640 chance of winning. At a 200-point deficit, `A` would win with probability 0.240 if both ratings were exact.
 
 ### Exercise 2
 
-Because published ratings are uncertain estimates, we model `A`'s true rating on `r_a` from `1300` to `1900` by `10` (normal with mean `1600`, standard deviation `100`) and `B`'s on `r_b` from `1500` to `2100` by `10` (normal with mean `1800`, standard deviation `100`). Replace the code in that chunk to build their independent joint `prior` grid and display a formatted table with the pair count, prior means, prior probability of superiority (`r_a > r_b`), and prior tie probability (`r_a == r_b`) rounded to four decimal places. Render.
+Ratings are uncertain, so replace the code with an independent joint prior for `r_a`, from 1300 to 1900 in steps of 10, and `r_b`, from 1500 to 2100, using the normal priors above. Show the number of pairs, the prior means, and the prior probabilities that `r_a` is greater than or equal to `r_b`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -704,7 +750,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-2
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to build the independent joint prior grid for r_a (1300 to 1900 by 10, normal with mean 1600 and sd 100) and r_b (1500 to 2100 by 10, normal with mean 1800 and sd 100), and display a formatted table with the pair count, prior means, prior probability of superiority (r_a > r_b), and prior tie probability (r_a == r_b) rounded to four decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Ratings are uncertain, so replace the code with an independent joint prior for r_a, from 1300 to 1900 in steps of 10, and r_b, from 1500 to 2100, using the normal priors above. Show the number of pairs, the prior means, and the prior probabilities that r_a is greater than or equal to r_b. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -735,11 +781,11 @@ expand_grid(
 
 ###
 
-Pairing `61` candidate ratings for each player creates `3,721` joint hypotheses centered at `1600` and `1800`. Because the two `100`-point bell curves overlap between `1500` and `1900`, there is already a `0.0718` (`7.18%`) prior probability that `A`'s true skill exceeds `B`'s before they play.
+Pairing 61 ratings for each player gives 3,721 joint hypotheses. Because the two bell curves overlap, there is already a 0.0718 prior probability that `A` is the stronger player.
 
 ### Exercise 3
 
-Extend the pipeline in that chunk to compute `likelihood = 1 / (1 + 10^((r_b - r_a) / 400))` and `unnorm = prior * likelihood` for every rating pair, and display a formatted table comparing the sum of `unnorm` (the prior predictive probability that `A` wins) against the plug-in Elo formula at `1600` versus `1800`, rounded to four decimal places. Render.
+Use the Elo win probability for every pair as the likelihood. Compare the total probability that `A` wins, averaged over the prior, with the Elo formula at 1600 against 1800. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -747,7 +793,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-3
 #| echo: false
 learnr2::question(
-  "Extend the pipeline in that chunk to compute likelihood = 1 / (1 + 10^((r_b - r_a) / 400)) and unnorm = prior * likelihood for every rating pair, and display a formatted table comparing the sum of unnorm (the prior predictive probability that A wins) against the plug-in Elo formula at 1600 versus 1800, rounded to four decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Use the Elo win probability for every pair as the likelihood. Compare the total probability that A wins, averaged over the prior, with the Elo formula at 1600 against 1800. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -777,11 +823,11 @@ expand_grid(
 
 ###
 
-Averaging across all `3,721` rating pairs gives `A` a `0.2661` win probability, more than `2.5` percentage points above the `0.2403` plug-in value. Rating uncertainty helps the underdog because pairs where the true skill gap is smaller than `200` points raise `win_prob` more sharply than wider gaps lower it.
+Averaging over the prior gives `A` a 0.2661 chance of winning, above the 0.2403 from the formula. Uncertainty about the ratings helps the underdog.
 
 ### Exercise 4
 
-Normalize `unnorm` into `posterior` in that chunk and display a formatted summary table with the posterior mean, rating change from the prior mean, and posterior standard deviation for both `A` and `B`, rounded to one decimal place. Render.
+Normalize to get the posterior, and show each player's posterior mean, change from the prior mean, and posterior standard deviation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -789,7 +835,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-4
 #| echo: false
 learnr2::question(
-  "Normalize unnorm into posterior in that chunk and display a formatted summary table with the posterior mean, rating change from the prior mean, and posterior standard deviation for both A and B, rounded to one decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Normalize to get the posterior, and show each player's posterior mean, change from the prior mean, and posterior standard deviation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -824,11 +870,11 @@ expand_grid(
 
 ###
 
-Winning the upset raises `A`'s expected rating by `+36.9` points to `1636.9` and lowers `B`'s by `-36.9` points to `1763.1`, conserving total rating points (`3400.0`). Each player's standard deviation narrows modestly from `98.8` on the truncated grid to `95.7` points, because a single noisy game carries limited information.
+The upset raises `A`'s expected rating by 36.9 points and lowers `B`'s by the same amount. The standard deviations narrow only a little, because one game carries limited information.
 
 ### Exercise 5
 
-Replace the summary table at the end of that chunk with a heatmap of the joint `posterior` across `r_a` on the x-axis and `r_b` on the y-axis, overlaid with white contour lines, a dashed white reference line where `r_a == r_b`, and equal scaling on both axes. Render.
+Replace the table with a heatmap of the joint posterior, with `r_a` on the x-axis and `r_b` on the y-axis, contour lines, a line where the two ratings are equal, and equal scales on both axes. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -836,7 +882,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: updating-chess-ratings-with-elo-5
 #| echo: false
 learnr2::question(
-  "Replace the summary table at the end of that chunk with a heatmap of the joint posterior across r_a on the x-axis and r_b on the y-axis, overlaid with white contour lines, a dashed white reference line where r_a == r_b, and equal scaling on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a heatmap of the joint posterior, with r_a on the x-axis and r_b on the y-axis, contour lines, a line where the two ratings are equal, and equal scales on both axes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -869,11 +915,11 @@ expand_grid(
 
 ###
 
-Unlike the height comparison's sharp zero cutoff, the smooth logistic likelihood keeps every rating pair positive and shifts the peak toward `(1640, 1760)`. Most of the oval still sits above the dashed `r_a = r_b` line, where `B` remains the stronger player despite losing one game.
+Unlike the height comparison's sharp cutoff, the smooth likelihood keeps every rating pair possible. Most of the posterior still sits above the dashed line, where `B` is the stronger player despite losing.
 
 ### Exercise 6
 
-Replace the plot at the end of that chunk with a formatted table reporting the posterior probability of superiority (`r_a > r_b`), the posterior tie probability (`r_a == r_b`), and the posterior correlation between `r_a` and `r_b`, rounded to four decimal places. Render.
+Replace the plot with a table of the posterior probabilities that `r_a` is greater than or equal to `r_b`, and the posterior correlation between them. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -881,7 +927,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-6
 #| echo: false
 learnr2::question(
-  "Replace the plot at the end of that chunk with a formatted table reporting the posterior probability of superiority (r_a > r_b), the posterior tie probability (r_a == r_b), and the posterior correlation between r_a and r_b, rounded to four decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the plot with a table of the posterior probabilities that r_a is greater than or equal to r_b, and the posterior correlation between them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -916,11 +962,11 @@ expand_grid(
 
 ###
 
-One upset win more than doubles the probability that `A` is genuinely higher-rated than `B`, from `0.0718` to `0.1596`. Observing the game also creates a `+0.0607` correlation between their ratings, because `A` beating a stronger `B` makes a higher `r_a` more plausible too.
+One upset win more than doubles the probability that `A` is the stronger player, from 0.0718 to 0.1596. It also makes the two ratings slightly positively correlated.
 
 ### Exercise 7
 
-To see that positive dependence directly, suppose later tournament games reveal `B`'s exact true rating. Modify that chunk to filter the joint posterior to rows where `r_b` is `1650`, `1800`, or `1950`, renormalize `posterior` within each value of `r_b`, and display a formatted table of `A`'s conditional posterior mean and standard deviation at each `r_b` rounded to one decimal place. Render.
+Suppose later games reveal `B`'s true rating. Change the code to show `A`'s conditional posterior mean and standard deviation if `r_b` is 1650, 1800, or 1950. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -928,7 +974,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-7
 #| echo: false
 learnr2::question(
-  "Modify that chunk to filter the joint posterior to rows where r_b is 1650, 1800, or 1950, renormalize posterior within each value of r_b, and display a formatted table of A's conditional posterior mean and standard deviation at each r_b rounded to one decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose later games reveal B's true rating. Change the code to show A's conditional posterior mean and standard deviation if r_b is 1650, 1800, or 1950. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -962,11 +1008,11 @@ expand_grid(
 
 ###
 
-If `B` turns out to be overrated at `1650`, beating `B` lifts `A` only to `1630.3`. If `B` is actually a `1950` master, that same victory lifts `A` to `1647.0`, `16.7` points higher.
+The stronger `B` turns out to be, the more the win says about `A`. If `B` is really 1950, beating `B` lifts `A` to 1647.0.
 
 ### Exercise 8
 
-What if the favored player `B` had won the game instead (`1 - likelihood`)? Replace the conditional summary in that chunk to compute both the upset-win posterior (`prior * likelihood`) and the expected-loss posterior (`prior * (1 - likelihood)`), displaying the rating changes from prior means for `A` and `B` under both outcomes rounded to one decimal place. Render.
+Suppose instead that `B`, the favorite, had won. Replace the code to show both players' rating changes under both outcomes, the upset win and the expected loss. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -974,7 +1020,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-8
 #| echo: false
 learnr2::question(
-  "Replace the conditional summary in that chunk to compute both the upset-win posterior (prior * likelihood) and the expected-loss posterior (prior * (1 - likelihood)), displaying a formatted table of the rating changes from prior means for A and B under both outcomes rounded to one decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose instead that B, the favorite, had won. Replace the code to show both players' rating changes under both outcomes, the upset win and the expected loss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1007,11 +1053,11 @@ expand_grid(
 
 ###
 
-An upset win shifts ratings by `36.9` points, whereas an expected loss shifts them by only `13.4` points (`-13.4` for `A` and `+13.4` for `B`). Notice that weighting `+36.9` by `0.2661` and `-13.4` by `0.7339` averages to `0.0`: before observing data, the expected posterior mean always equals the prior mean.
+An upset moves the ratings by 36.9 points, but an expected loss moves them by only 13.4. Weighted by how likely each outcome is, the changes average to zero, because the expected posterior mean equals the prior mean.
 
 ### Exercise 9
 
-How many consecutive wins against `B` would `A` need before becoming the likely stronger player (`P(r_a > r_b) > 0.5`)? Replace the code in that chunk to evaluate `wins = 0:4` across the joint grid using `likelihood^wins` for `wins` independent games, and display a formatted table of `wins`, `mean_a`, `mean_b` (to one decimal place), and `prob_a_superior` (to three decimal places). Render.
+Replace the code to find how many straight wins `A` needs to become the likely stronger player. After 0 to 4 wins, show both posterior means and the probability that `A` is stronger. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1019,7 +1065,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-9
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to evaluate wins = 0:4 across the joint grid using likelihood^wins for wins independent games, and display a formatted table of wins, mean_a, mean_b, and prob_a_superior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to find how many straight wins A needs to become the likely stronger player. After 0 to 4 wins, show both posterior means and the probability that A is stronger. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1053,11 +1099,11 @@ expand_grid(
 
 ###
 
-Even after `3` straight wins, the `200`-point prior gap leaves `A` slightly behind (`1689.1` vs `1710.9`, with `0.409` probability of superiority). It takes `4` consecutive wins for `A`'s posterior mean (`1707.5`) to overtake `B`'s (`1692.5`) and push `prob_a_superior` past half to `0.536`.
+Even after 3 straight wins, `A` is slightly behind. It takes 4 wins for `A`'s posterior mean to pass `B`'s, and for the probability that `A` is stronger to reach 0.536.
 
 ### Exercise 10
 
-Classical Elo moves both players by the same number of points, whereas Bayesian updating accounts for how uncertain each player's rating is. Replace the code in that chunk to model a single win by a newcomer `A` (`mean = 1600`, `sd = 100`, grid `1300` to `1900` by `10`) over an established veteran `B` (`mean = 1800`, `sd = 50`, grid `1600` to `2000` by `10`), displaying the posterior means and rating changes for both players rounded to one decimal place. Render.
+Classical Elo moves both players by the same number of points. Replace the code to model one win by a newcomer `A`, as before, over a veteran `B` with mean 1800 and standard deviation 50, on a grid from 1600 to 2000. Show both posterior means and rating changes. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1065,7 +1111,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: updating-chess-ratings-with-elo-10
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to model a single win by a newcomer A (mean = 1600, sd = 100, grid 1300 to 1900 by 10) over an established veteran B (mean = 1800, sd = 50, grid 1600 to 2000 by 10), displaying a formatted table of the posterior means and rating changes for both players rounded to one decimal place. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Classical Elo moves both players by the same number of points. Replace the code to model one win by a newcomer A, as before, over a veteran B with mean 1800 and standard deviation 50, on a grid from 1600 to 2000. Show both posterior means and rating changes. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1097,11 +1143,11 @@ expand_grid(
 
 ###
 
-Newcomer `A` jumps `+38.9` points to `1638.9`, nearly four times the `-9.9`-point drop for veteran `B` (`1790.1`), matching the `4`-to-`1` ratio of their prior variances (`100^2` vs `50^2`). Modern rating systems such as Glicko track each player's rating deviation for exactly this reason.
+The newcomer gains 38.9 points, nearly four times the 9.9 that the veteran loses, matching the ratio of their prior variances. Rating systems such as Glicko track each player's uncertainty for this reason.
 
 ### Exercise 11
 
-Return to the chapter's symmetric uncertainty match (`sd = 100` for both `A` on `1300` to `1900` and `B` on `1500` to `2100`, where `A` beats `B`). Replace the code in that chunk to extract the marginal `Prior` and `Posterior` distributions for `Player A` and `Player B` and plot `prob` against `rating` colored by `player` and styled by `stage` (`Prior` vs `Posterior`). Render.
+Return to the first match, where both players have a standard deviation of 100. Replace the code with a plot of the prior and posterior distributions of both players' ratings. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1109,7 +1155,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: updating-chess-ratings-with-elo-11
 #| echo: false
 learnr2::question(
-  "Return to the chapter's symmetric uncertainty match (sd = 100 for both A on 1300 to 1900 and B on 1500 to 2100, where A beats B). Replace the code in that chunk to extract the marginal Prior and Posterior distributions for Player A and Player B and plot prob against rating colored by player and styled by stage (Prior vs Posterior). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Return to the first match, where both players have a standard deviation of 100. Replace the code with a plot of the prior and posterior distributions of both players' ratings. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1144,11 +1190,11 @@ expand_grid(
 
 ###
 
-Both players' curves move inward toward `1700`, shrinking the expected rating gap from `200.0` points down to `126.2` points (`1763.1 - 1636.9`). Their peaks rise slightly from `0.040` to `0.041` per `10`-point step as each standard deviation tightens from `98.8` to `95.7`.
+Both players' curves move toward 1700, shrinking the expected gap from 200.0 to 126.2 points. The peaks rise only slightly, as each standard deviation tightens a little.
 
 ### Exercise 12
 
-Improve the rating plot. Draw `Prior` curves dashed and `Posterior` curves solid, format the y-axis probabilities as percentages, and drop the legend titles. Add a Title Case title, human-readable axis labels, a subtitle stating how many points the upset shifts both ratings toward each other, and a caption naming the grid and model source, with a minimal theme. Render.
+Improve the plot. Draw the priors dashed, show the y-axis as percentages, and drop the legend titles. Add a title, axis labels, a subtitle stating how far the upset moves both ratings, a caption naming the grid and model source, and a theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1156,7 +1202,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: updating-chess-ratings-with-elo-12
 #| echo: false
 learnr2::question(
-  "Improve the rating plot. Draw Prior curves dashed and Posterior curves solid, format the y-axis probabilities as percentages, and drop the legend titles. Add a Title Case title, human-readable axis labels, a subtitle stating how many points the upset shifts both ratings toward each other, and a caption naming the grid and model source, with a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Draw the priors dashed, show the y-axis as percentages, and drop the legend titles. Add a title, axis labels, a subtitle stating how far the upset moves both ratings, a caption naming the grid and model source, and a theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1206,15 +1252,38 @@ expand_grid(
 
 ###
 
-Representing ratings as full distributions rather than single numbers reveals both how much expectations shift (`36.9` points each) and how much uncertainty remains (`SD = 95.7`). That same two-dimensional grid pattern scales directly to any two-parameter Bayesian comparison.
+Showing ratings as full distributions, not single numbers, shows both how far expectations move and how much uncertainty remains.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: updating-chess-ratings-with-elo-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the prior and posterior rating distributions for both players. Beating an 1800-rated opponent moves both ratings 36.9 points toward each other.
+
+###
+
+The same two-dimensional grid works for any Bayesian comparison of two parameters, such as two heights or two ratings.
 
 ## Summary
 
-This tutorial covered [Chapter 11: Comparison](https://allendowney.github.io/ThinkBayes2/chap11.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to build two-dimensional joint distributions on a grid, update them with comparison data, and extract marginal and conditional posteriors to infer heights and Elo chess ratings in R.
+This tutorial covered [Chapter 11: Comparison](https://allendowney.github.io/ThinkBayes2/chap11.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You built joint distributions on a grid, updated them with comparisons, and pulled out marginal and conditional posteriors for two men's heights and two players' Elo ratings.
 
-In general, you cannot construct a joint distribution from two marginal distributions alone, though independence in the prior is the special case where multiplying marginal probabilities works. Once a Bayesian update incorporates comparison data across a two-dimensional grid, the variables become dependent in the joint posterior, from which summing across one variable extracts marginal posteriors and fixing one variable extracts conditional posteriors.
-
-For how competitive chess organizations extend Elo by tracking each player's rating standard deviation over time, read Mark Glickman's guide to the [Glicko rating system](https://www.glicko.net/glicko.html). For how Bayesian skill comparison generalizes to multiplayer teams, visit Microsoft Research's [TrueSkill ranking system](https://www.microsoft.com/en-us/research/project/trueskill-ranking-system/) project page.
+For how chess organizations extend Elo by tracking the uncertainty in each rating, read Mark Glickman's guide to the [Glicko rating system](https://www.glicko.net/glicko.html). For skill ratings of teams, see Microsoft Research's [TrueSkill ranking system](https://www.microsoft.com/en-us/research/project/trueskill-ranking-system/) project page.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1242,7 +1311,7 @@ https://github.com/your-github-username/comparison/blob/main/analysis.qmd
 
 ###
 
-Joint grid approximations work cleanly for two unknown parameters like `(a, b)` or `(r_a, r_b)` with a few thousand grid cells. When models grow to many parameters at once, later chapters replace full grids with conjugate shortcuts and Markov chain Monte Carlo sampling.
+A grid works well for two unknown parameters and a few thousand cells. Models with many parameters need other methods, such as conjugate priors and Markov chain Monte Carlo.
 
 ### Exercise 2
 
@@ -1272,7 +1341,7 @@ https://your-github-username.github.io/comparison/
 
 ###
 
-Two-dimensional joint distributions also underpin multi-feature Bayesian classification, where comparing two correlated measurements separates categories better than either measurement alone.
+Joint distributions also underpin Bayesian classification, where two correlated measurements together separate categories better than either one alone.
 
 ## Your Answers
 

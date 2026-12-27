@@ -28,7 +28,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 7: Minimum, Maximum, and Mixture](https://allendowney.github.io/ThinkBayes2/chap07.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to convert discrete distributions to cumulative distribution functions, derive exact distributions for maxima and minima, and combine uncertain hypotheses into finite mixture distributions for Bayesian prediction. The book's code is in Python. These tutorials do the same analyses in R.
+This tutorial covers [Chapter 7: Minimum, Maximum, and Mixture](https://allendowney.github.io/ThinkBayes2/chap07.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn to turn a distribution into a cumulative distribution function, to find the exact distributions of maxima and minima, and to mix distributions for Bayesian prediction. The book's code is in Python. These tutorials do the same analyses in R. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -66,7 +66,7 @@ analysis_files
 
 ###
 
-In the previous tutorial we computed distributions of sums. Here we start with the cumulative distribution function, which makes it straightforward to compute quantiles, credible intervals, and exact distributions of maxima and minima.
+The cumulative distribution function makes it easy to compute quantiles, credible intervals, and the exact distributions of maxima and minima.
 
 ### Exercise 2
 
@@ -93,15 +93,15 @@ library(tidyverse)
 
 ###
 
-A probability mass function (PMF) and its cumulative distribution function (CDF) contain the exact same information about a discrete distribution, so you can always convert from one to the other. In R, `cumsum()` converts a column of probabilities into a CDF, and `diff()` with a leading zero converts a CDF back into probabilities.
+A probability mass function (PMF) and its cumulative distribution function (CDF) contain the same information about a discrete distribution. A running total turns a PMF into a CDF, and the differences between neighboring values turn it back.
 
 ## Cumulative distributions, maxima, and minima
 
-The cumulative distribution function gives the total probability of all outcomes less than or equal to each value. Raising a CDF to a power turns single-draw probabilities into exact distributions for the maximum and minimum across repeated draws.
+The CDF gives the total probability of all outcomes less than or equal to each value. Raising a CDF to a power gives the exact distribution of the maximum or minimum of repeated draws.
 
 ### Exercise 1
 
-Start a new chunk that recreates the Euro problem posterior over `x = seq(0, 1, length.out = 101)` with a uniform prior (`prior = 1`) and `140` heads in `250` spins (`dbinom(140, size = 250, prob = x)`), adds `cdf = cumsum(posterior)`, and filters to `near(x, 0.56) | near(x, 0.61)` showing `x`, `posterior`, and `cdf`. Render.
+Start a new chunk that recreates the Euro problem posterior, with a uniform prior on 101 values of `x` from 0 to 1 and 140 heads in 250 spins. Add the CDF, and show the rows where `x` is 0.56 and 0.61. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -109,7 +109,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk that recreates the Euro problem posterior over x = seq(0, 1, length.out = 101) with a uniform prior (prior = 1) and 140 heads in 250 spins (dbinom(140, size = 250, prob = x)), adds cdf = cumsum(posterior), and filters to near(x, 0.56) | near(x, 0.61) showing x, posterior, and cdf. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that recreates the Euro problem posterior, with a uniform prior on 101 values of x from 0 to 1 and 140 heads in 250 spins. Add the CDF, and show the rows where x is 0.56 and 0.61. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -133,11 +133,11 @@ tibble(x = seq(0, 1, length.out = 101), prior = 1) |>
 
 ###
 
-At `x = 0.61`, `posterior` is `0.0349` while `cdf` is `0.964`, which means the total probability of all heads rates less than or equal to `0.61` is 96.4%. Unlike a PMF, where the maximum height depends on how finely we space the grid, the range of a CDF is always from `0` to `1`.
+At 0.61 the CDF is 0.964, so there is a 96.4% chance that the heads rate is 0.61 or less. Unlike a PMF, whose height depends on how finely we space the grid, a CDF always runs from 0 to 1.
 
 ### Exercise 2
 
-Going the other way from cumulative probabilities to quantities gives quantiles and credible intervals, while differencing consecutive CDF values recovers the PMF. Replace the code in that chunk so that from the Euro `posterior` and `cdf` it summarizes `median_x` (first `x` with `cdf >= 0.50`), `ci90_low` (`cdf >= 0.05`), `ci90_high` (`cdf >= 0.95`), `q96_interp` (`approx(cdf, x, xout = 0.96, ties = mean)$y`), and `max_pmf_diff` (`max(abs(diff(c(0, cdf)) - posterior))`). Render.
+Replace the code in that chunk so that, from the Euro posterior, it finds the median, the 90% credible interval, and the 96th percentile, and checks that differencing the CDF gives back the posterior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -145,7 +145,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-2
 #| echo: false
 learnr2::question(
-  "Going the other way from cumulative probabilities to quantities gives quantiles and credible intervals, while differencing consecutive CDF values recovers the PMF. Replace the code in that chunk so that from the Euro posterior and cdf it summarizes median_x (first x with cdf >= 0.50), ci90_low (cdf >= 0.05), ci90_high (cdf >= 0.95), q96_interp (approx(cdf, x, xout = 0.96, ties = mean)$y), and max_pmf_diff (max(abs(diff(c(0, cdf)) - posterior))). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk so that, from the Euro posterior, it finds the median, the 90% credible interval, and the 96th percentile, and checks that differencing the CDF gives back the posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -173,11 +173,11 @@ tibble(x = seq(0, 1, length.out = 101), prior = 1) |>
 
 ###
 
-The 90% credible interval runs from `0.51` to `0.61` around the median `0.56`, linear interpolation places the 96th percentile at `0.609`, and `diff(c(0, cdf))` recovers `posterior` to within machine precision (`8.76e-17`).
+Going from a probability back to a value gives a quantile. The 90% credible interval runs from 0.51 to 0.61, around a median of 0.56.
 
 ### Exercise 3
 
-In *Dungeons & Dragons*, each character has six attributes: strength, intelligence, wisdom, dexterity, constitution, and charisma. As a baseline before dropping the lowest die, replace the code in that chunk so that it enumerates all $6^3 = 216$ outcomes of three six-sided dice (`d1 = 1:6, d2 = 1:6, d3 = 1:6`) with **[tidyr](https://tidyr.tidyverse.org/)**'s `expand_grid()`, computes the PMF and CDF of `score = d1 + d2 + d3`, and summarizes `mean_3d6`, the population standard deviation `sd_3d6`, and `prob_ge_15` (`1 - cdf[score == 14]`). Render.
+In *Dungeons & Dragons*, each character has six attributes, such as strength and wisdom. Replace the code in that chunk so that it lists all 216 outcomes of three six-sided dice, and finds the mean and standard deviation of their sum and its chance of being 15 or more. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -185,7 +185,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-3
 #| echo: false
 learnr2::question(
-  "In Dungeons & Dragons, each character has six attributes: strength, intelligence, wisdom, dexterity, constitution, and charisma. As a baseline before dropping the lowest die, replace the code in that chunk so that it enumerates all 216 outcomes of three six-sided dice (d1 = 1:6, d2 = 1:6, d3 = 1:6) with tidyr's expand_grid(), computes the PMF and CDF of score = d1 + d2 + d3, and summarizes mean_3d6, the population standard deviation sd_3d6, and prob_ge_15 (1 - cdf[score == 14]). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In Dungeons & Dragons, each character has six attributes, such as strength and wisdom. Replace the code in that chunk so that it lists all 216 outcomes of three six-sided dice, and finds the mean and standard deviation of their sum and its chance of being 15 or more. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -208,11 +208,11 @@ expand_grid(d1 = 1:6, d2 = 1:6, d3 = 1:6) |>
 
 ###
 
-Summing three six-sided dice produces a symmetric distribution on `3` to `18` with mean `10.5`, standard deviation `2.96`, and only a `0.0926` (9.3%) chance of reaching `15` or higher.
+The sum of three dice has a symmetric distribution from 3 to 18, with a mean of 10.5. It reaches 15 or more only 9.3% of the time.
 
 ### Exercise 4
 
-To generate a new character, players roll four six-sided dice for each attribute and sum the best three: rolling `1, 2, 3, 4` drops the `1` and gives `9`. Replace the code in that chunk so that it starts with `set.seed(1)`, simulates `10,000` four-die rolls in a four-column matrix (`matrix(sample(1:6, size = 10000 * 4, replace = TRUE), ncol = 4)`), drops the smallest die in each row (`rowSums(rolls) - apply(rolls, 1, min)`), and summarizes `sim_mean`, `sim_sd`, and `sim_ge_15` (`mean(score >= 15)`). Render.
+To make a character, players roll four dice for each attribute and add the best three: a roll of 1, 2, 3, and 4 gives 9. Replace the code in that chunk to simulate 10,000 such rolls with `set.seed(1)`, and find their mean, standard deviation, and chance of 15 or more. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -220,7 +220,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-4
 #| echo: false
 learnr2::question(
-  "To generate a new character, players roll four six-sided dice for each attribute and sum the best three: rolling 1, 2, 3, 4 drops the 1 and gives 9. Replace the code in that chunk so that it starts with set.seed(1), simulates 10,000 four-die rolls in a four-column matrix (matrix(sample(1:6, size = 10000 * 4, replace = TRUE), ncol = 4)), drops the smallest die in each row (rowSums(rolls) - apply(rolls, 1, min)), and summarizes sim_mean, sim_sd, and sim_ge_15 (mean(score >= 15)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "To make a character, players roll four dice for each attribute and add the best three: a roll of 1, 2, 3, and 4 gives 9. Replace the code in that chunk to simulate 10,000 such rolls with set.seed(1), and find their mean, standard deviation, and chance of 15 or more. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -244,11 +244,11 @@ tibble(score = rowSums(rolls) - apply(rolls, 1, min)) |>
 
 ###
 
-Across 10,000 simulated rolls, choosing the best three of four dice lifts the average attribute from `10.5` to `12.3` and more than doubles the chance of rolling at least `15` from `0.0926` to `0.230`.
+Taking the best three of four dice lifts the average attribute from 10.5 to 12.3. It also more than doubles the chance of scoring 15 or more.
 
 ### Exercise 5
 
-Because four six-sided dice have only $6^4 = 1,296$ equally likely outcomes, we can compute the exact distribution of `d1 + d2 + d3 + d4 - pmin(d1, d2, d3, d4)` without simulation noise. Replace the code in that chunk so that it enumerates all 1,296 four-die rolls, builds the exact `pmf` and `cdf` over `score`, and summarizes `exact_mean`, `exact_sd`, `prob_lt_8` (`cdf[score == 7]`), and `prob_gt_15` (`1 - cdf[score == 15]`). Render.
+Four dice have only 1,296 equally likely outcomes. Replace the code in that chunk to list them all, and find the exact mean and standard deviation of the best-three score and its chances of being below 8 and above 15. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -256,7 +256,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-5
 #| echo: false
 learnr2::question(
-  "Because four six-sided dice have only 1,296 equally likely outcomes, we can compute the exact distribution of d1 + d2 + d3 + d4 - pmin(d1, d2, d3, d4) without simulation noise. Replace the code in that chunk so that it enumerates all 1,296 four-die rolls, builds the exact pmf and cdf over score, and summarizes exact_mean, exact_sd, prob_lt_8 (cdf[score == 7]), and prob_gt_15 (1 - cdf[score == 15]). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Four dice have only 1,296 equally likely outcomes. Replace the code in that chunk to list them all, and find the exact mean and standard deviation of the best-three score and its chances of being below 8 and above 15. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -280,11 +280,11 @@ expand_grid(d1 = 1:6, d2 = 1:6, d3 = 1:6, d4 = 1:6) |>
 
 ###
 
-The exact distribution has mean `12.2` and standard deviation `2.85`, confirming our simulation. Any single attribute falls strictly below `8` with probability `0.0571` (5.7%) and strictly exceeds `15` with probability `0.130` (13.0%).
+The exact mean, 12.2, confirms our simulation, with no simulation noise. A single attribute falls below 8 with probability 0.0571 and is above 15 with probability 0.130.
 
 ### Exercise 6
 
-Suppose we draw six independent attribute scores from a distribution with cumulative distribution function $\text{CDF}(x)$: all six values are at most $x$ — meaning their maximum is at most $x$ — with probability $\text{CDF}_{\max}(x) = \text{CDF}(x)^6$. Replace the code in that chunk so that from the exact best-three-of-four `cdf_best3` it computes `cdf_max6 = cdf_best3^6` and `pmf_max6 = diff(c(0, cdf_max6))`, then summarizes `mean_max6`, `prob_gt_12` (`1 - cdf_max6[score == 12]`), `prob_gt_15` (`1 - cdf_max6[score == 15]`), and `prob_18` (`pmf_max6[score == 18]`). Render.
+Replace the code in that chunk with the distribution of a character's best attribute, the maximum of six best-three-of-four scores. Find its mean and its chances of being above 12, above 15, and exactly 18. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -292,7 +292,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-6
 #| echo: false
 learnr2::question(
-  "Suppose we draw six independent attribute scores from a distribution with cumulative distribution function CDF(x): all six values are at most x — meaning their maximum is at most x — with probability CDF_max(x) = CDF(x)^6. Replace the code in that chunk so that from the exact best-three-of-four cdf_best3 it computes cdf_max6 = cdf_best3^6 and pmf_max6 = diff(c(0, cdf_max6)), then summarizes mean_max6, prob_gt_12 (1 - cdf_max6[score == 12]), prob_gt_15 (1 - cdf_max6[score == 15]), and prob_18 (pmf_max6[score == 18]). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the distribution of a character's best attribute, the maximum of six best-three-of-four scores. Find its mean and its chances of being above 12, above 15, and exactly 18. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -321,11 +321,11 @@ expand_grid(d1 = 1:6, d2 = 1:6, d3 = 1:6, d4 = 1:6) |>
 
 ###
 
-A character's best attribute averages `15.7`: `98.2%` of characters (`0.982`) have at least one score above `12`, `56.8%` (`0.568`) have at least one score above `15`, and `9.3%` (`0.0934`) roll at least one perfect `18`.
+The maximum of six scores is at most x only when all six are, so its CDF is the single-score CDF raised to the sixth power. A character's best attribute averages 15.7, and 56.8% of characters have at least one score above 15.
 
 ### Exercise 7
 
-To find the distribution of a character's worst attribute, we raise the *complementary CDF*, $1 - \text{CDF}(x)$, to the sixth power to get the probability that all six scores exceed $x$, and subtract from `1`: $\text{CDF}_{\min}(x) = 1 - (1 - \text{CDF}(x))^6$. Replace the code in that chunk so that it computes `cdf_min6` and `pmf_min6 = diff(c(0, cdf_min6))`, then summarizes `mean_min6`, `mode_min6` (`score[which.max(pmf_min6)]`), `prob_min_lt_8` (`cdf_min6[score == 7]`), and `check_lt_8` (`1 - (1 - cdf_best3[score == 7])^6`). Render.
+Replace the code in that chunk with the distribution of a character's worst attribute, the minimum of six scores. Find its mean, its most likely value, and its chance of being below 8. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -333,7 +333,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-7
 #| echo: false
 learnr2::question(
-  "To find the distribution of a character's worst attribute, we raise the complementary CDF, 1 - CDF(x), to the sixth power to get the probability that all six scores exceed x, and subtract from 1: CDF_min(x) = 1 - (1 - CDF(x))^6. Replace the code in that chunk so that it computes cdf_min6 and pmf_min6 = diff(c(0, cdf_min6)), then summarizes mean_min6, mode_min6 (score[which.max(pmf_min6)]), prob_min_lt_8 (cdf_min6[score == 7]), and check_lt_8 (1 - (1 - cdf_best3[score == 7])^6). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the distribution of a character's worst attribute, the minimum of six scores. Find its mean, its most likely value, and its chance of being below 8. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -362,11 +362,11 @@ expand_grid(d1 = 1:6, d2 = 1:6, d3 = 1:6, d4 = 1:6) |>
 
 ###
 
-A character's lowest score averages `8.50` with its mode at `9`, and both calculations return `0.297`: even though a single roll falls below `8` only 5.7% of the time, nearly 30% of characters end up with at least one attribute of `7` or lower.
+The minimum is above x only when all six scores are, so its CDF is one minus the sixth power of the *complementary CDF*. A single score is below 8 only 5.7% of the time, but 29.7% of characters have one below 8.
 
 ### Exercise 8
 
-Instead of rolling dice, *Dungeons & Dragons* players can choose the *standard array* of six fixed scores: `15, 14, 13, 12, 10, 8`. Replace the code in that chunk so that it binds `"Standard array"` (`pmf = 1 / 6` on each of the six values) with the exact `"Best 3 of 4"` distribution using **[dplyr](https://dplyr.tidyverse.org/)**'s `bind_rows()` and summarizes `mean_score` and `pop_sd` by `method`. Render.
+Instead of rolling, players can choose the *standard array* of six fixed scores: 15, 14, 13, 12, 10, and 8. Replace the code in that chunk to compare its mean and standard deviation with those of the best three of four dice. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -374,7 +374,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-8
 #| echo: false
 learnr2::question(
-  "Instead of rolling dice, Dungeons & Dragons players can choose the standard array of six fixed scores: 15, 14, 13, 12, 10, 8. Replace the code in that chunk so that it binds \"Standard array\" (pmf = 1 / 6 on each of the six values) with the exact \"Best 3 of 4\" distribution using dplyr's bind_rows() and summarizes mean_score and pop_sd by method. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Instead of rolling, players can choose the standard array of six fixed scores: 15, 14, 13, 12, 10, and 8. Replace the code in that chunk to compare its mean and standard deviation with those of the best three of four dice. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -400,11 +400,11 @@ bind_rows(
 
 ###
 
-Rolling four dice and summing the best three yields a slightly higher mean (`12.2` vs. `12`) and more spread (`2.85` vs. `2.38`), trading a 29.7% risk of rolling below `8` for a 56.8% chance of beating the standard array's top score of `15`.
+Rolling gives a slightly higher mean than the array, 12.2 against 12, and more spread. The price of that spread is a 29.7% chance of at least one attribute below 8.
 
 ### Exercise 9
 
-A famous story claims Henri Poincaré caught his baker selling loaves with normal mean `950` g and standard deviation `50` g instead of `1,000` g, and that after a warning the baker kept baking `950` g loaves while handing Poincaré the heaviest of `k` loaves each day to produce a right-skewed `1,000` g average. Test how many loaves `k` that takes: replace the code in that chunk so that it starts with `set.seed(1)`, draws `365` weights via `rnorm(365, mean = 950, sd = 50)`, computes their empirical `cdf`, and across `k = 1:6` summarizes `expected_max_g = as.integer(round(sum(weight * pmf_max)))` using `pmf_max = diff(c(0, cdf^first(k)))`. Render.
+A story claims that Henri Poincaré's baker sold loaves averaging 950 g, not 1,000 g, and then handed him the heaviest of several loaves each day. With `set.seed(1)`, draw 365 weights from a normal distribution with mean 950 and standard deviation 50. Replace the code in that chunk with the expected heaviest of 1 to 6 loaves. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -412,7 +412,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-9
 #| echo: false
 learnr2::question(
-  "A famous story claims Henri Poincare caught his baker selling loaves with normal mean 950 g and standard deviation 50 g instead of 1,000 g, and that after a warning the baker kept baking 950 g loaves while handing Poincare the heaviest of k loaves each day to produce a right-skewed 1,000 g average. Test how many loaves k that takes: replace the code in that chunk so that it starts with set.seed(1), draws 365 weights via rnorm(365, mean = 950, sd = 50), computes their empirical cdf, and across k = 1:6 summarizes expected_max_g = as.integer(round(sum(weight * pmf_max))) using pmf_max = diff(c(0, cdf^first(k))). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "A story claims that Henri Poincare's baker sold loaves averaging 950 g, not 1,000 g, and then handed him the heaviest of several loaves each day. With set.seed(1), draw 365 weights from a normal distribution with mean 950 and standard deviation 50. Replace the code in that chunk with the expected heaviest of 1 to 6 loaves. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -435,11 +435,11 @@ expand_grid(k = 1:6, loaves) |>
 
 ###
 
-Hefting just `k = 4` loaves raises the expected weight of the heaviest loaf to `1002` g (`993` g for `3` loaves and `1008` g for `5`), showing that the anecdote is quantitatively plausible.
+The heaviest of just 4 loaves weighs 1002 g on average, so the story is plausible. Its CDF is the CDF of one loaf raised to the fourth power.
 
 ### Exercise 10
 
-Return to the exact *Dungeons & Dragons* dice distributions so we can compare all four cumulative curves side by side. Replace the code in that chunk so that it joins `cdf_3d6` and `cdf_best3` across `score = 3:18`, adds `cdf_min6 = 1 - (1 - cdf_best3)^6` and `cdf_max6 = cdf_best3^6`, and prints the rows where `score %in% c(8, 12, 15)` with the CDF columns rounded to 3 decimal places. Render.
+Return to the dice. Replace the code in that chunk with a table of four CDFs, for three dice, the best three of four, a character's worst attribute, and its best, at scores of 8, 12, and 15. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -447,7 +447,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: cumulative-distributions-maxima-and-minima-10
 #| echo: false
 learnr2::question(
-  "Return to the exact Dungeons & Dragons dice distributions so we can compare all four cumulative curves side by side. Replace the code in that chunk so that it joins cdf_3d6 and cdf_best3 across score = 3:18, adds cdf_min6 = 1 - (1 - cdf_best3)^6 and cdf_max6 = cdf_best3^6, and prints the rows where score %in% c(8, 12, 15) with the CDF columns rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Return to the dice. Replace the code in that chunk with a table of four CDFs, for three dice, the best three of four, a character's worst attribute, and its best, at scores of 8, 12, and 15. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -477,11 +477,11 @@ left_join(
 
 ###
 
-At `score = 12`, `98.7%` of worst attributes (`0.987`) and `74.1%` of `3d6` rolls (`0.741`) have already accumulated, compared with `51.2%` of single best-three-of-four rolls (`0.512`) and just `1.8%` of best attributes (`0.018`).
+At a score of 12, the CDF of the worst attribute is already 0.987, but that of the best attribute is only 0.018. The further right a distribution sits, the lower its CDF at any score.
 
 ### Exercise 11
 
-Replace the `filter()` and rounding steps at the end of that pipeline with `pivot_longer()` and a **[ggplot2](https://ggplot2.tidyverse.org/)** line-and-point plot of `cdf` against `score`, colored by `distribution`. Render.
+Replace the table in that chunk with a plot of all four CDFs across every score from 3 to 18, with points joined by lines and one color for each distribution. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -489,7 +489,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: cumulative-distributions-maxima-and-minima-11
 #| echo: false
 learnr2::question(
-  "Replace the filter() and rounding steps at the end of that pipeline with pivot_longer() and a ggplot2 line-and-point plot of cdf against score, colored by distribution. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table in that chunk with a plot of all four CDFs across every score from 3 to 18, with points joined by lines and one color for each distribution. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -524,11 +524,11 @@ left_join(
 
 ###
 
-A curve shifted further to the right represents stochastically larger scores at every percentile: the minimum-of-six curve climbs earliest on the left, while the maximum-of-six curve stays near zero until `score = 12` and then rises steeply between `14` and `18`.
+A curve further to the right means larger scores at every percentile. The curve for the maximum of six stays near zero until 12, then rises steeply.
 
 ### Exercise 12
 
-Improve the CDF plot. Order the legend from lowest to highest distribution, set integer breaks `seq(3, 18, by = 3)` on the x-axis, format the y-axis as percentages with **[scales](https://scales.r-lib.org/)**'s `label_percent()`, drop the legend title, apply `theme_minimal()`, and add a title, a takeaway subtitle, axis labels, and a caption naming the source. Render.
+Improve the plot. Order the legend from the lowest distribution to the highest, put x-axis breaks every 3 points, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -536,7 +536,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: cumulative-distributions-maxima-and-minima-12
 #| echo: false
 learnr2::question(
-  "Improve the CDF plot. Order the legend from lowest to highest distribution, set integer breaks seq(3, 18, by = 3) on the x-axis, format the y-axis as percentages with scales's label_percent(), drop the legend title, apply theme_minimal(), and add a title, a takeaway subtitle, axis labels, and a caption naming the source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Order the legend from the lowest distribution to the highest, put x-axis breaks every 3 points, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -593,9 +593,34 @@ left_join(
 
 ###
 
-Reading horizontally across 50% cumulative probability shows the four medians at a glance: `9` for a character's lowest attribute, `10.5` for `3d6`, `12` for a single best-three-of-four roll, and `16` for a character's highest attribute.
+Reading across at 50% gives each distribution's median, from 9 for a character's worst attribute to 16 for its best.
 
 ### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: cumulative-distributions-maxima-and-minima-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the cumulative distributions of four kinds of attribute score, from a character's worst attribute to its best, with three dice and the best three of four in between. The curves shift right in that order, and the subtitle says 57% of characters beat 15 on their best stat while 30% fall below 8 on their worst.
+
+###
+
+Raising a CDF, or a complementary CDF, to a power gives the distribution of an extreme only when every draw comes from the same distribution.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -606,7 +631,7 @@ Add D&D cumulative distribution plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: cumulative-distributions-maxima-and-minima-13
+#| label: cumulative-distributions-maxima-and-minima-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add D&D cumulative distribution plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -624,15 +649,15 @@ learnr2::question(
 
 ###
 
-Raising a CDF or complementary CDF to a power handles extremes when every draw comes from the same distribution. Next we will see what happens when a single draw comes from one of several different distributions chosen at random.
+Some calculations are simpler with probabilities. Quantiles and the distributions of maxima and minima are much simpler with cumulative probabilities.
 
 ## Finite mixtures and Bayesian predictions
 
-A *mixture distribution* is a weighted average of two or more conditional probability distributions. When the weights come from a posterior distribution over hypotheses, that mixture becomes the Bayesian posterior predictive distribution for the next observation.
+A *mixture distribution* is a weighted average of two or more distributions. When the weights come from a posterior, the mixture is the posterior predictive distribution for the next observation.
 
 ### Exercise 1
 
-Suppose your character holds a dagger (`4`-sided die) in one hand and a short sword (`6`-sided die) in the other, and attacks with one weapon chosen at random (`weight = 0.5`) each round. Start a new chunk that expands `sides = c(4, 6)` into `damage = 1:sides` with `cond_prob = 1 / sides` using **dplyr**'s `reframe()`, and summarizes `prob = round(sum(weight * cond_prob), 3)` by `damage`. Render.
+Your character holds a dagger (a 4-sided die) in one hand and a short sword (a 6-sided die) in the other, and attacks with one of them at random each round. Start a new chunk with the probability of each amount of damage. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -640,7 +665,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finite-mixtures-and-bayesian-predictions-1
 #| echo: false
 learnr2::question(
-  "Suppose your character holds a dagger (4-sided die) in one hand and a short sword (6-sided die) in the other, and attacks with one weapon chosen at random (weight = 0.5) each round. Start a new chunk that expands sides = c(4, 6) into damage = 1:sides with cond_prob = 1 / sides using dplyr's reframe(), and summarizes prob = round(sum(weight * cond_prob), 3) by damage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Your character holds a dagger (a 4-sided die) in one hand and a short sword (a 6-sided die) in the other, and attacks with one of them at random each round. Start a new chunk with the probability of each amount of damage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -658,11 +683,11 @@ tibble(weapon = c("Dagger (d4)", "Short sword (d6)"), sides = c(4, 6), weight = 
 
 ###
 
-Outcomes `1` through `4` each have probability `(1/4 + 1/6) / 2 = 0.208`, whereas `5` and `6` drop to `(0 + 1/6) / 2 = 0.083` because those rolls are impossible with the four-sided dagger.
+Damage of 1 to 4 has probability 0.208, the average of 1/4 and 1/6. Damage of 5 or 6 drops to 0.083, because the dagger cannot roll them.
 
 ### Exercise 2
 
-Now suppose you fight three monsters — one with a club (`d4`), one with a mace (`d6`), and one with a quarterstaff (`d6`) — and one randomly chosen monster attacks you each round. Replace the code in that chunk so that it sets `sides = c(4, 6)` and `monsters = c(1, 2)`, computes `weight = monsters / sum(monsters)`, and summarizes `prob = round(sum(weight * cond_prob), 3)` across `damage = 1:6`. Render.
+Now you fight three monsters, one with a club (d4), one with a mace (d6), and one with a quarterstaff (d6), and one of them attacks at random each round. Replace the code in that chunk with the probability of each amount of damage. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -670,7 +695,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finite-mixtures-and-bayesian-predictions-2
 #| echo: false
 learnr2::question(
-  "Now suppose you fight three monsters — one with a club (d4), one with a mace (d6), and one with a quarterstaff (d6) — and one randomly chosen monster attacks you each round. Replace the code in that chunk so that it sets sides = c(4, 6) and monsters = c(1, 2), computes weight = monsters / sum(monsters), and summarizes prob = round(sum(weight * cond_prob), 3) across damage = 1:6. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now you fight three monsters, one with a club (d4), one with a mace (d6), and one with a quarterstaff (d6), and one of them attacks at random each round. Replace the code in that chunk with the probability of each amount of damage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -689,11 +714,11 @@ tibble(sides = c(4, 6), monsters = c(1, 2)) |>
 
 ###
 
-Giving two-thirds weight to `d6` and one-third to `d4` shifts probability toward the upper tail: `1` through `4` dip from `0.208` to `0.194`, while `5` and `6` rise from `0.083` to `0.111`.
+Giving two thirds of the weight to the d6 shifts probability toward the upper tail. Damage of 5 or 6 rises from 0.083 to 0.111.
 
 ### Exercise 3
 
-Do not confuse a *mixture* of distributions (one random weapon attacks) with the *sum* of independent distributions (both your character and a monster deal damage in the same round). Replace the code in that chunk so that it pairs your mixture (`d_hero`, `p_hero`) with the three-monster mixture (`d_monster`, `p_monster`) via `expand_grid()`, aggregates `prob = sum(p_hero * p_monster)` by `total_damage = d_hero + d_monster`, and summarizes `min_total`, `max_total`, `mode_total`, `mode_prob` (3 decimals), and `mean_total` (2 decimals). Render.
+Now you and one of the monsters both strike in the same round. Replace the code in that chunk with the distribution of the total damage, the sum of your mixture and the monsters' mixture, and summarize its range, mode, and mean. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -701,7 +726,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: finite-mixtures-and-bayesian-predictions-3
 #| echo: false
 learnr2::question(
-  "Do not confuse a mixture of distributions (one random weapon attacks) with the sum of independent distributions (both your character and a monster deal damage in the same round). Replace the code in that chunk so that it pairs your mixture (d_hero, p_hero) with the three-monster mixture (d_monster, p_monster) via expand_grid(), aggregates prob = sum(p_hero * p_monster) by total_damage = d_hero + d_monster, and summarizes min_total, max_total, mode_total, mode_prob (3 decimals), and mean_total (2 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now you and one of the monsters both strike in the same round. Replace the code in that chunk with the distribution of the total damage, the sum of your mixture and the monsters' mixture, and summarize its range, mode, and mean. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -735,19 +760,44 @@ expand_grid(hero_mix, monster_mix) |>
 
 ###
 
-Whereas each individual mixture spans `1` to `6`, the sum of the two strikes spans `2` to `12`, peaks at `mode_total = 5` (`0.162`), and averages `6.17` points of combined damage (`3.00` from you plus `3.17` from the monster).
+A *mixture* picks one distribution at random and averages their probabilities, while a *sum* adds an outcome from each. Each mixture spans 1 to 6, but their sum spans 2 to 12 and averages 6.17.
 
 ### Exercise 4
 
-Now three more monsters join the combat with battle axes (`8`-sided dice), so the melee has one `d4`, two `d6`, and three `d8` weapons. First inspect the conditional probability matrix: replace the code in that chunk so that for `sides = c(4, 6, 8)` it expands `damage = 1:sides` with `cond_prob = round(1 / sides, 3)` and pivots wider (`names_from = sides`, `names_prefix = "d"`, `values_from = cond_prob`, `values_fill = 0`). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between a mixture of two distributions and their sum?
 
 ```{r}
 #| label: finite-mixtures-and-bayesian-predictions-4
 #| echo: false
 learnr2::question(
-  "Now three more monsters join the combat with battle axes (8-sided dice), so the melee has one d4, two d6, and three d8 weapons. First inspect the conditional probability matrix: replace the code in that chunk so that for sides = c(4, 6, 8) it expands damage = 1:sides with cond_prob = round(1 / sides, 3) and pivots wider (names_from = sides, names_prefix = \"d\", values_from = cond_prob, values_fill = 0). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between a mixture of two distributions and their sum?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A mixture picks one of the distributions at random, so its probabilities are a weighted average of theirs. A sum adds an outcome from each, so its range is wider: 2 to 12 instead of 1 to 6.
+
+###
+
+Confusing a sum with a mixture is one of the most common modeling mistakes in applied probability.
+
+### Exercise 5
+
+Three more monsters join with battle axes (d8), so there are one d4, two d6, and three d8. Replace the code in that chunk with a table of each die's probability of each damage from 1 to 8, with a zero where a die cannot roll that value. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: finite-mixtures-and-bayesian-predictions-5
+#| echo: false
+learnr2::question(
+  "Three more monsters join with battle axes (d8), so there are one d4, two d6, and three d8. Replace the code in that chunk with a table of each die's probability of each damage from 1 to 8, with a zero where a die cannot roll that value. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -756,7 +806,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-4-answer
+#| label: finite-mixtures-and-bayesian-predictions-5-answer
 #| echo: true
 tibble(sides = c(4, 6, 8)) |>
   reframe(damage = 1:sides, cond_prob = round(1 / sides, 3), .by = sides) |>
@@ -771,19 +821,19 @@ tibble(sides = c(4, 6, 8)) |>
 
 ###
 
-Setting `values_fill = 0` fills impossible outcomes with zero, making the staircase structure transparent: all three dice (`0.25`, `0.167`, `0.125`) can roll `1` through `4`, only `d6` and `d8` can roll `5` or `6`, and only `d8` can roll `7` or `8`.
+The zeros show a staircase. All three dice can roll 1 to 4, only the d6 and d8 can roll 5 or 6, and only the d8 can roll 7 or 8.
 
-### Exercise 5
+### Exercise 6
 
-Compute the general mixture across all six monsters (`monsters = c(1, 2, 3)` on `sides = c(4, 6, 8)`). Replace the code in that chunk so that it weights each die's conditional probability by `weight = monsters / sum(monsters)` and prints the `8`-row mixture table with `prob = round(sum(weight * cond_prob), 3)` sorted by `damage`. Render.
+Replace the code in that chunk with the mixture of damage across all six monsters, weighting each die by how many monsters carry it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-5
+#| label: finite-mixtures-and-bayesian-predictions-6
 #| echo: false
 learnr2::question(
-  "Compute the general mixture across all six monsters (monsters = c(1, 2, 3) on sides = c(4, 6, 8)). Replace the code in that chunk so that it weights each die's conditional probability by weight = monsters / sum(monsters) and prints the 8-row mixture table with prob = round(sum(weight * cond_prob), 3) sorted by damage. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the mixture of damage across all six monsters, weighting each die by how many monsters carry it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -792,7 +842,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-5-answer
+#| label: finite-mixtures-and-bayesian-predictions-6-answer
 #| echo: true
 tibble(sides = c(4, 6, 8), monsters = c(1, 2, 3)) |>
   mutate(weight = monsters / sum(monsters)) |>
@@ -803,19 +853,19 @@ tibble(sides = c(4, 6, 8), monsters = c(1, 2, 3)) |>
 
 ###
 
-Weighting the three dice by `1/6`, `2/6`, and `3/6` produces three steps: `0.16` on each outcome from `1` to `4`, `0.118` on `5` and `6`, and `0.062` on `7` and `8`. Notice how `reframe()` plus `summarize()` implements the law of total probability $P(X = x) = \sum_h P(H = h)\,P(X = x \mid H = h)$ for any collection of discrete distributions without manual matrix transposes.
+This is the law of total probability: the chance of each damage is the weighted sum of its chances under each die. Here it makes three steps, from 0.16 for each damage from 1 to 4 down to 0.062 for 7 and 8.
 
-### Exercise 6
+### Exercise 7
 
-Check that exact six-monster mixture by two-stage simulation: first draw a monster's die according to `prob = c(1, 2, 3)`, then roll a uniform integer up to that die's number of sides. Replace the code in that chunk so that it starts with `set.seed(1)`, simulates `10,000` attacks (`chosen_sides <- sample(c(4, 6, 8), size = 10000, replace = TRUE, prob = c(1, 2, 3))` and `ceiling(runif(10000) * chosen_sides)`), joins the simulated frequencies to `exact_prob`, and summarizes `sim_mean` (2 decimals), `exact_mean` (2 decimals), and `max_abs_err` (3 decimals). Render.
+Check that mixture by simulation. With `set.seed(1)`, simulate 10,000 attacks: pick a die with weights 1, 2, and 3, then roll it. Replace the code in that chunk to compare the simulated and exact mean damage, and find the largest gap between simulated and exact probabilities. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-6
+#| label: finite-mixtures-and-bayesian-predictions-7
 #| echo: false
 learnr2::question(
-  "Check that exact six-monster mixture by two-stage simulation: first draw a monster's die according to prob = c(1, 2, 3), then roll a uniform integer up to that die's number of sides. Replace the code in that chunk so that it starts with set.seed(1), simulates 10,000 attacks (chosen_sides <- sample(c(4, 6, 8), size = 10000, replace = TRUE, prob = c(1, 2, 3)) and ceiling(runif(10000) * chosen_sides)), joins the simulated frequencies to exact_prob, and summarizes sim_mean (2 decimals), exact_mean (2 decimals), and max_abs_err (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Check that mixture by simulation. With set.seed(1), simulate 10,000 attacks: pick a die with weights 1, 2, and 3, then roll it. Replace the code in that chunk to compare the simulated and exact mean damage, and find the largest gap between simulated and exact probabilities. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -824,7 +874,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-6-answer
+#| label: finite-mixtures-and-bayesian-predictions-7-answer
 #| echo: true
 set.seed(1)
 chosen_sides <- sample(c(4, 6, 8), size = 10000, replace = TRUE, prob = c(1, 2, 3))
@@ -847,19 +897,19 @@ tibble(sides = c(4, 6, 8), monsters = c(1, 2, 3)) |>
 
 ###
 
-The 10,000 simulated attacks average `3.82` against the exact mixture mean `3.83`, and the largest probability discrepancy across all eight outcomes is just `0.003`.
+The simulated attacks average 3.82, against an exact mean of 3.83. Picking a die and then rolling it is the two-stage process that a mixture describes.
 
-### Exercise 7
+### Exercise 8
 
-Distributions of maxima also serve as likelihoods for Bayesian inference when an extreme value is the data. Suppose three equally likely monsters carry a short sword (`d6`), a battle axe (`d8`), and a bastard sword (`d10`), and one attacks with *advantage* — rolling its die twice and taking the maximum — for `6` damage. Because an `s`-sided die has two-roll maximum CDF `(x / s)^2` on `1:s`, replace the code in that chunk so that over `sides = c(6, 8, 10)` with `prior = 1 / 3` it computes `like_max6 = (6 / sides)^2 - (5 / sides)^2` and `posterior`, rounded to 3 decimal places. Render.
+Three equally likely monsters carry a short sword (d6), a battle axe (d8), and a bastard sword (d10). One attacks with *advantage*, rolling twice and keeping the higher roll, for 6 damage. Replace the code in that chunk with the posterior probability of each weapon. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-7
+#| label: finite-mixtures-and-bayesian-predictions-8
 #| echo: false
 learnr2::question(
-  "Distributions of maxima also serve as likelihoods for Bayesian inference when an extreme value is the data. Suppose three equally likely monsters carry a short sword (d6), a battle axe (d8), and a bastard sword (d10), and one attacks with advantage — rolling its die twice and taking the maximum — for 6 damage. Because an s-sided die has two-roll maximum CDF (x / s)^2 on 1:s, replace the code in that chunk so that over sides = c(6, 8, 10) with prior = 1 / 3 it computes like_max6 = (6 / sides)^2 - (5 / sides)^2 and posterior, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Three equally likely monsters carry a short sword (d6), a battle axe (d8), and a bastard sword (d10). One attacks with advantage, rolling twice and keeping the higher roll, for 6 damage. Replace the code in that chunk with the posterior probability of each weapon. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -868,7 +918,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-7-answer
+#| label: finite-mixtures-and-bayesian-predictions-8-answer
 #| echo: true
 tibble(
   weapon = c("Short sword (d6)", "Battle axe (d8)", "Bastard sword (d10)"),
@@ -891,19 +941,19 @@ tibble(
 
 ###
 
-Because $11 / s^2$ shrinks rapidly with die size (`0.306` for `d6`, `0.172` for `d8`, and `0.11` for `d10`), observing a two-roll maximum of `6` pushes the posterior probability of the `d6` short sword from `0.333` up to `0.52`.
+The higher of two rolls of an s-sided die has CDF $(x/s)^2$, which gives the likelihood of a 6. That likelihood shrinks fast with die size, so the posterior for the short sword rises from 0.333 to 0.52.
 
-### Exercise 8
+### Exercise 9
 
-Now solve the chapter's main combat inference exercise: you face the same three monsters (`d6` short sword, `d8` battle axe, `d10` bastard sword) with uniform `prior = 1 / 3`, and one chosen at random attacks once normally and inflicts `1` point of damage. Replace the code in that chunk so that it updates `prior` with `likelihood = 1 / sides` and prints `weapon`, `sides`, `prior`, `likelihood`, and `posterior` rounded to 3 decimal places. Render.
+Now one of the same three monsters, equally likely, attacks normally and inflicts 1 point of damage. Replace the code in that chunk with the prior, likelihood, and posterior of each weapon. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-8
+#| label: finite-mixtures-and-bayesian-predictions-9
 #| echo: false
 learnr2::question(
-  "Now solve the chapter's main combat inference exercise: you face the same three monsters (d6 short sword, d8 battle axe, d10 bastard sword) with uniform prior = 1 / 3, and one chosen at random attacks once normally and inflicts 1 point of damage. Replace the code in that chunk so that it updates prior with likelihood = 1 / sides and prints weapon, sides, prior, likelihood, and posterior rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now one of the same three monsters, equally likely, attacks normally and inflicts 1 point of damage. Replace the code in that chunk with the prior, likelihood, and posterior of each weapon. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -912,7 +962,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-8-answer
+#| label: finite-mixtures-and-bayesian-predictions-9-answer
 #| echo: true
 tibble(
   weapon = c("Short sword (d6)", "Battle axe (d8)", "Bastard sword (d10)"),
@@ -935,19 +985,19 @@ tibble(
 
 ###
 
-A `1`-point hit is possible on every die, yet it is most likely on the smallest die (`0.167` vs. `0.125` and `0.1`), shifting the posterior probabilities to `0.426` for the short sword, `0.319` for the battle axe, and `0.255` for the bastard sword.
+A 1-point hit is possible on every die but most likely on the smallest. The posterior is 0.426 for the short sword, 0.319 for the battle axe, and 0.255 for the bastard sword.
 
-### Exercise 9
+### Exercise 10
 
-If that *same* monster attacks you again, what is the probability you suffer `6` points of damage? Weighting the three dice by `posterior` instead of `prior` gives the *posterior predictive* mixture: replace the code in that chunk so that it computes both `prior_pred` and `post_pred` (rounded to 3 decimal places) across `damage = 1:10` and filters to `damage %in% c(6, 10)`. Render.
+The *same* monster attacks again. Replace the code in that chunk with its chances of 6 and of 10 damage, first weighting the dice by the prior and then by the posterior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-9
+#| label: finite-mixtures-and-bayesian-predictions-10
 #| echo: false
 learnr2::question(
-  "If that same monster attacks you again, what is the probability you suffer 6 points of damage? Weighting the three dice by posterior instead of prior gives the posterior predictive mixture: replace the code in that chunk so that it computes both prior_pred and post_pred (rounded to 3 decimal places) across damage = 1:10 and filters to damage %in% c(6, 10). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The same monster attacks again. Replace the code in that chunk with its chances of 6 and of 10 damage, first weighting the dice by the prior and then by the posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -956,7 +1006,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-9-answer
+#| label: finite-mixtures-and-bayesian-predictions-10-answer
 #| echo: true
 tibble(sides = c(6, 8, 10), prior = 1 / 3) |>
   mutate(
@@ -974,19 +1024,19 @@ tibble(sides = c(6, 8, 10), prior = 1 / 3) |>
 
 ###
 
-After observing a `1`-point hit, the predicted probability of `6` damage on the next swing edges up from `0.131` to `0.136` (13.6%), while the probability of `10` damage drops from `0.033` to `0.026` because `d10` lost posterior weight to `d6`.
+Weighting by the posterior gives the *posterior predictive* distribution. After a 1-point hit, the chance of 10 damage drops from 0.033 to 0.026, because the d10 lost weight to the d6.
 
-### Exercise 10
+### Exercise 11
 
-Contrast that `1`-point opening hit with a `7`-point opening hit, which rules out the `d6` short sword completely (`likelihood = 0`). Replace the code in that chunk so that across `first_hit = c("Prior (no hit yet)", "After 1-point hit", "After 7-point hit")` and `sides = c(6, 8, 10)` it computes each scenario's normalized `weight`, builds the predictive mixture over `damage = 1:10`, and summarizes `mean_dmg` (2 decimals), `prob_eq_6` (3 decimals), and `prob_ge_7` (3 decimals) by `first_hit`. Render.
+Compare a 1-point first hit with a 7-point one, which rules out the d6. Replace the code in that chunk to show, before any hit, after a 1-point hit, and after a 7-point hit, the mean damage of the next attack and its chances of exactly 6 and of 7 or more. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-10
+#| label: finite-mixtures-and-bayesian-predictions-11
 #| echo: false
 learnr2::question(
-  "Contrast that 1-point opening hit with a 7-point opening hit, which rules out the d6 short sword completely (likelihood = 0). Replace the code in that chunk so that across first_hit = c(\"Prior (no hit yet)\", \"After 1-point hit\", \"After 7-point hit\") and sides = c(6, 8, 10) it computes each scenario's normalized weight, builds the predictive mixture over damage = 1:10, and summarizes mean_dmg (2 decimals), prob_eq_6 (3 decimals), and prob_ge_7 (3 decimals) by first_hit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare a 1-point first hit with a 7-point one, which rules out the d6. Replace the code in that chunk to show, before any hit, after a 1-point hit, and after a 7-point hit, the mean damage of the next attack and its chances of exactly 6 and of 7 or more. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -995,7 +1045,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-10-answer
+#| label: finite-mixtures-and-bayesian-predictions-11-answer
 #| echo: true
 expand_grid(
   first_hit = c("Prior (no hit yet)", "After 1-point hit", "After 7-point hit"),
@@ -1023,19 +1073,19 @@ expand_grid(
 
 ###
 
-Surviving a `1`-point hit trims expected next-hit damage from `4.5` to `4.33` (`prob_ge_7 = 0.182`), whereas taking a `7`-point hit eliminates `d6` and lifts expected next-hit damage to `4.94`, with a `0.317` (31.7%) chance of suffering `7` or more damage again.
+A 1-point hit trims the expected damage of the next attack from 4.5 to 4.33. A 7-point hit rules out the d6 and lifts it to 4.94.
 
-### Exercise 11
+### Exercise 12
 
-Replace the final `summarize()` step at the end of that pipeline with a dodged bar chart (`geom_col(position = "dodge")`) of `prob` on the y-axis against `factor(damage)` (`1` to `10`) on the x-axis, filled by `first_hit`. Render.
+Replace the summary in that chunk with a bar chart of the predicted chance of each damage from 1 to 10, with side-by-side bars for the three cases. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-11
+#| label: finite-mixtures-and-bayesian-predictions-12
 #| echo: false
 learnr2::question(
-  "Replace the final summarize() step at the end of that pipeline with a dodged bar chart (geom_col(position = \"dodge\")) of prob on the y-axis against factor(damage) (1 to 10) on the x-axis, filled by first_hit. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the summary in that chunk with a bar chart of the predicted chance of each damage from 1 to 10, with side-by-side bars for the three cases. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1046,7 +1096,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-11-answer
+#| label: finite-mixtures-and-bayesian-predictions-12-answer
 #| echo: true
 #| fig-alt: "Rough dodged bar chart of predictive damage probabilities from 1 to 10 across three scenarios: prior with no hit yet, posterior predictive after a 1-point hit, and posterior predictive after a 7-point hit."
 expand_grid(
@@ -1071,19 +1121,19 @@ expand_grid(
 
 ###
 
-Notice how the `"After 7-point hit"` bars stay completely flat at `0.114` all the way from `1` through `8` before stepping down at `9`: once `d6` has zero posterior weight, there is no step drop after `damage = 6`.
+After a 7-point hit, the bars stay flat at 0.114 from 1 through 8. With no weight left on the d6, there is no step down after 6.
 
-### Exercise 12
+### Exercise 13
 
-Improve the predictive mixture bar chart. Lock the legend order as `"Prior (no hit yet)"`, `"After 1-point hit"`, and `"After 7-point hit"`, format the y-axis as percentages, drop the legend title, apply `theme_minimal()`, and add a title, a takeaway subtitle, axis labels, and a caption naming the model and source. Render.
+Improve the plot. Order the legend from no hit to a 7-point hit, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the model and source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-12
+#| label: finite-mixtures-and-bayesian-predictions-13
 #| echo: false
 learnr2::question(
-  "Improve the predictive mixture bar chart. Lock the legend order as \"Prior (no hit yet)\", \"After 1-point hit\", and \"After 7-point hit\", format the y-axis as percentages, drop the legend title, apply theme_minimal(), and add a title, a takeaway subtitle, axis labels, and a caption naming the model and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Order the legend from no hit to a 7-point hit, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the model and source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1094,7 +1144,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: finite-mixtures-and-bayesian-predictions-12-answer
+#| label: finite-mixtures-and-bayesian-predictions-13-answer
 #| echo: true
 #| fig-alt: "Polished dodged bar chart of Bayesian predictive damage distributions from 1 to 10 for an unknown monster armed with d6, d8, or d10. Observing a 1-point hit lifts outcomes 1 to 6 to 13.6% each, whereas observing a 7-point hit rules out d6 and lifts the chance of 7 or more damage on the next hit from 21.7% to 31.7%."
 expand_grid(
@@ -1135,13 +1185,36 @@ expand_grid(
 
 ###
 
-Rather than picking a single "most likely" weapon (`d6` after a `1`-point hit or `d8` after a `7`-point hit) and ignoring uncertainty, a Bayesian predictive mixture averages across every surviving hypothesis in proportion to its posterior probability.
+Rather than betting on the single most likely weapon, a Bayesian predictive mixture averages over every surviving hypothesis, in proportion to its posterior probability.
+
+### Exercise 14
+
+Describe what this graphic shows.
+
+```{r}
+#| label: finite-mixtures-and-bayesian-predictions-14
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the predicted chance of each damage from 1 to 10 on the next attack, before any hit, after a 1-point hit, and after a 7-point hit. The subtitle says a 7-point hit rules out the d6 and raises the chance of 7 or more from 21.7% to 31.7%, while a 1-point hit lowers it to 18.2%.
+
+###
+
+Distributions of maxima and minima also serve as likelihoods, as with the monster's advantage roll, when an observed extreme value is the data.
 
 ## Summary
 
-This tutorial covered [Chapter 7: Minimum, Maximum, and Mixture](https://allendowney.github.io/ThinkBayes2/chap07.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to convert discrete distributions to cumulative distribution functions, derive exact distributions for maxima and minima, and combine uncertain hypotheses into finite mixture distributions for Bayesian prediction.
-
-A probability mass function and its cumulative distribution function contain the exact same information, so you can always convert from one to the other. Some calculations are simpler with probabilities directly, while quantiles and distributions of maxima and minima are much simpler with cumulative probabilities. Distributions of maxima and minima also serve as likelihoods when an observed extreme value is the data, and finite mixtures turn a posterior distribution over hypotheses into predictions for future observations.
+This tutorial covered [Chapter 7: Minimum, Maximum, and Mixture](https://allendowney.github.io/ThinkBayes2/chap07.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You learned to turn a distribution into a CDF, to find the exact distributions of maxima and minima, and to mix distributions for Bayesian prediction.
 
 For more on posterior predictive distributions in R, read Chapter 1 of [*Bayesian Data Analysis*](https://sites.stat.columbia.edu/gelman/book/) by Andrew Gelman and coauthors and [*Probability and Bayesian Modeling*](https://bayesball.github.io/BOOK/) by Jim Albert and Jingchen Hu.
 
@@ -1171,7 +1244,7 @@ https://github.com/your-github-username/minimum-maximum-mixture/blob/main/analys
 
 ###
 
-Keeping the distinction between a *sum* (`X + Y`, computed by convolving outcomes) and a *mixture* (choosing `X` or `Y` according to weights, computed by averaging probabilities) prevents one of the most common modeling mistakes in applied probability.
+A finite mixture turns a posterior distribution over hypotheses into a prediction for the next observation.
 
 ### Exercise 2
 
@@ -1201,7 +1274,7 @@ https://your-github-username.github.io/minimum-maximum-mixture/
 
 ###
 
-In the next tutorial, posterior predictive mixtures move from role-playing dice to continuous scoring rates in Poisson processes, forecasting hockey goals and championship outcomes.
+A CDF gives credible intervals directly. The values where it crosses 0.05 and 0.95 bound a 90% credible interval.
 
 ## Your Answers
 

@@ -29,7 +29,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 1: Probability](https://allendowney.github.io/ThinkBayes2/chap01.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to compute probabilities, conjunctions, and conditional probabilities from survey data, derive Bayes's Theorem from the multiplication rule, and apply the law of total probability across groups. The book's code is in Python. These tutorials do the same analyses in R.
+This tutorial covers [Chapter 1: Probability](https://allendowney.github.io/ThinkBayes2/chap01.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will compute probabilities, conjunctions, and conditional probabilities by counting survey responses, and check Bayes's Theorem and the law of total probability. The book's code is in Python, and these tutorials do the same analyses in R. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -67,7 +67,7 @@ analysis_files
 
 ###
 
-The foundation of Bayesian statistics is Bayes's Theorem, and the foundation of Bayes's Theorem is conditional probability. To see why intuition about probability often misfires, Tversky and Kahneman asked people whether an outspoken philosophy major named Linda was more likely to be (1) a bank teller or (2) a bank teller active in the feminist movement.
+The foundation of Bayesian statistics is Bayes's Theorem, and the foundation of Bayes's Theorem is conditional probability. Tversky and Kahneman asked people whether an outspoken philosophy major named Linda was more likely to be a bank teller, or a bank teller active in the feminist movement.
 
 ### Exercise 2
 
@@ -94,7 +94,7 @@ library(tidyverse)
 
 ###
 
-Many people judge the second description of Linda more probable because it sounds more consistent with her background, a mistake known as the [conjunction fallacy](https://en.wikipedia.org/wiki/Conjunction_fallacy). Suppose 1,000 people fit Linda's description and 10 of them work as bank tellers: at most all 10 are also feminists, so the second option can never be more probable than the first.
+Many people choose the second description of Linda, a mistake known as the [conjunction fallacy](https://en.wikipedia.org/wiki/Conjunction_fallacy). A bank teller who is a feminist is still a bank teller, so the second option can never be more probable than the first.
 
 ### Exercise 3
 
@@ -124,11 +124,11 @@ gss_bayes.csv.gz
 
 ###
 
-For now we define a *probability* as a fraction of a finite set, where choosing at random means every member of the set has the same chance of being selected. `gss_bayes.csv.gz` holds an extract from the [General Social Survey](https://gss.norc.org/) (GSS), which lets us compute probabilities directly by counting respondents.
+For now, a *probability* is a fraction of a finite set. `gss_bayes.csv.gz` holds an extract from the [General Social Survey](https://gss.norc.org/) (GSS), so we can compute probabilities by counting respondents.
 
 ## Conjunction and conditional probability
 
-Each row in the GSS extract represents one surveyed adult, with codes for survey year, age, sex, political ideology, party identification, and industry. Counting rows that match one or more conditions turns propositions into exact proportions.
+Each row of the GSS extract is one surveyed adult. Counting the rows that meet a condition turns a statement about respondents into a probability.
 
 ### Exercise 1
 
@@ -158,11 +158,11 @@ gss
 
 ###
 
-`gss` has 49,290 rows and seven columns: `caseid`, `year`, `age`, `sex`, `polviews`, `partyid`, and `indus10` (the [Census industry code](https://www.census.gov/topics/employment/industry-occupation/guidance/indexes.html) for where the respondent works). Every respondent in this extract has complete values on all seven columns, spanning 29 survey waves from 1974 to 2016.
+Each of the 49,290 rows is one respondent, surveyed between 1974 and 2016. `indus10` is the [Census industry code](https://www.census.gov/topics/employment/industry-occupation/guidance/indexes.html) for where the respondent works.
 
 ### Exercise 2
 
-In `indus10`, the code for "Banking and related activities" is `6870`. Delete the line that prints `gss`, so that the first data chunk only reads the file. Start a new chunk that counts how many respondents work in banking and calculates the fraction of all respondents who work in banking. Render.
+In `indus10`, banking has the code 6870. Remove the line that prints `gss`. In a new chunk, count the respondents who work in banking, and calculate the fraction of all respondents who do. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -170,7 +170,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-2
 #| echo: false
 learnr2::question(
-  "In indus10, the code for \"Banking and related activities\" is 6870. Delete the line that prints gss, so that the first data chunk only reads the file. Start a new chunk that counts how many respondents work in banking and calculates the fraction of all respondents who work in banking. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In indus10, banking has the code 6870. Remove the line that prints gss. In a new chunk, count the respondents who work in banking, and calculate the fraction of all respondents who do. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -188,11 +188,11 @@ gss |>
 
 ###
 
-In R, `sum()` treats `TRUE` as `1` and `FALSE` as `0`, counting 728 bankers, while `mean()` computes the fraction of `TRUE` values, `0.0148`. If we choose a respondent from `gss` at random, the probability they work in banking is about 1.5%.
+There are 728 bankers in `gss`, a fraction of 0.0148. If we choose a respondent at random, the probability that they work in banking is about 1.5%.
 
 ### Exercise 3
 
-In `gss`, `sex` is encoded as `1` for male and `2` for female. Replace the code in that chunk so that it calculates the probability that a randomly chosen respondent is female. Render.
+In `gss`, `sex` is 1 for male and 2 for female. Change the code so that it calculates the probability that a randomly chosen respondent is female. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -200,7 +200,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-3
 #| echo: false
 learnr2::question(
-  "In gss, sex is encoded as 1 for male and 2 for female. Replace the code in that chunk so that it calculates the probability that a randomly chosen respondent is female. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In gss, sex is 1 for male and 2 for female. Change the code so that it calculates the probability that a randomly chosen respondent is female. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -217,11 +217,11 @@ gss |>
 
 ###
 
-About 53.8% of respondents in `gss` are women, which is higher than in the adult U.S. population. That gap arises because the GSS samples households and excludes people living in institutions such as prisons and military housing, and those populations are disproportionately male.
+About 53.8% of respondents are women, more than in the adult U.S. population. The GSS samples households, so it leaves out people in prisons and military housing, who are mostly men.
 
 ### Exercise 4
 
-`polviews` records political views from `1` (extremely liberal), `2` (liberal), and `3` (slightly liberal) through `4` (moderate) to `7` (extremely conservative), while `partyid` runs from `0` (strong Democrat) and `1` (not strong Democrat) through `6` (strong Republican) and `7` (other party). Replace the code in that chunk so that it calculates the probability that a respondent is liberal (`polviews` of `3` or less) and the probability that a respondent is a Democrat (`partyid` of `1` or less). Render.
+`polviews` runs from 1, extremely liberal, to 7, extremely conservative. `partyid` runs from 0, strong Democrat, to 7, other party. Calculate the probability that a respondent is liberal, a `polviews` of 3 or less, and the probability that a respondent is a Democrat, a `partyid` of 1 or less. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -229,7 +229,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-4
 #| echo: false
 learnr2::question(
-  "polviews records political views from 1 (extremely liberal), 2 (liberal), and 3 (slightly liberal) through 4 (moderate) to 7 (extremely conservative), while partyid runs from 0 (strong Democrat) and 1 (not strong Democrat) through 6 (strong Republican) and 7 (other party). Replace the code in that chunk so that it calculates the probability that a respondent is liberal (polviews of 3 or less) and the probability that a respondent is a Democrat (partyid of 1 or less). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "polviews runs from 1, extremely liberal, to 7, extremely conservative. partyid runs from 0, strong Democrat, to 7, other party. Calculate the probability that a respondent is liberal, a polviews of 3 or less, and the probability that a respondent is a Democrat, a partyid of 1 or less. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -247,11 +247,11 @@ gss |>
 
 ###
 
-Under these definitions, 27.4% of respondents are liberal and 36.6% are Democrats. Notice that `partyid <= 1` excludes code `2`, the 6,177 Independents who say they lean toward the Democratic Party.
+Under these definitions, 27.4% of respondents are liberal and 36.6% are Democrats. A `partyid` of 2 is an Independent who leans toward the Democrats, so those respondents do not count as Democrats here.
 
 ### Exercise 5
 
-*Conjunction* is another name for the logical `and` operation (`&`), which is `TRUE` only when both propositions are `TRUE`. Replace the code in that chunk so that it calculates the probability of working in banking, the probability of being both a banker and a Democrat, and the same conjunction in reverse order (a Democrat and a banker). Render.
+Calculate three probabilities: that a respondent is a banker, that a respondent is a banker and a Democrat, and that a respondent is a Democrat and a banker. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -259,7 +259,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-5
 #| echo: false
 learnr2::question(
-  "Conjunction is another name for the logical and operation (&), which is TRUE only when both propositions are TRUE. Replace the code in that chunk so that it calculates the probability of working in banking, the probability of being both a banker and a Democrat, and the same conjunction in reverse order (a Democrat and a banker). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Calculate three probabilities: that a respondent is a banker, that a respondent is a banker and a Democrat, and that a respondent is a Democrat and a banker. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -278,11 +278,11 @@ gss |>
 
 ###
 
-Only 0.469% of respondents are both bankers and Democrats, less than the 1.48% who are bankers because not every banker is a Democrat. Both conjunction columns equal `0.00469`, confirming that conjunction is commutative: $P(A \text{ and } B)$ always equals $P(B \text{ and } A)$.
+Only 0.469% of respondents are both bankers and Democrats, and both orders give the same number. A *conjunction*, the logical "and," is commutative: $P(A \text{ and } B)$ always equals $P(B \text{ and } A)$.
 
 ### Exercise 6
 
-A *conditional probability* is a probability evaluated within the subset where a given condition holds. Replace the code in that chunk so that it filters to liberal respondents (`polviews <= 3`) and calculates the fraction of them who are Democrats (`partyid <= 1`). Render.
+Among liberal respondents only, calculate the fraction who are Democrats. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -290,7 +290,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-6
 #| echo: false
 learnr2::question(
-  "A conditional probability is a probability evaluated within the subset where a given condition holds. Replace the code in that chunk so that it filters to liberal respondents (polviews <= 3) and calculates the fraction of them who are Democrats (partyid <= 1). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Among liberal respondents only, calculate the fraction who are Democrats. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -308,11 +308,11 @@ gss |>
 
 ###
 
-A little over half of liberal respondents, 52.1%, are Democrats. That share is lower than many readers expect both because our definition excludes Democratic-leaning Independents and because `gss` reaches back to 1974, when party affiliation and ideology were less aligned than in recent years.
+A little over half of liberal respondents, 52.1%, are Democrats. This is a *conditional probability*, a probability computed within the subset of respondents who meet a condition.
 
 ### Exercise 7
 
-Replace the code in that chunk so that, without filtering out rows first, it computes two conditional probabilities side by side: the probability that a respondent is female given that they are a banker, and the probability that a respondent is liberal given that they are female. Render.
+Without removing any rows, calculate two conditional probabilities side by side: the probability that a banker is female, and the probability that a woman is liberal. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -320,7 +320,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-7
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk so that, without filtering out rows first, it computes two conditional probabilities side by side: the probability that a respondent is female given that they are a banker, and the probability that a respondent is liberal given that they are female. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Without removing any rows, calculate two conditional probabilities side by side: the probability that a banker is female, and the probability that a woman is liberal. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -338,11 +338,11 @@ gss |>
 
 ###
 
-Subsetting a logical vector by the condition inside `mean()` lets you compute conditional probabilities with different denominators in the same summary: 77.1% of the 728 bankers in `gss` are women, and 27.6% of the 26,511 women are liberal.
+Of the bankers, 77.1% are women, and of the women, 27.6% are liberal. Each conditional probability divides by its own group, so both fit in one summary without removing rows.
 
 ### Exercise 8
 
-Unlike conjunction, conditional probability is *not* commutative. Replace the code in that chunk so that it compares two conditional probabilities: the probability that a respondent is liberal given that they are a Democrat, and the probability that a respondent is a Democrat given that they are liberal. Render.
+Calculate the probability that a Democrat is liberal and the probability that a liberal is a Democrat. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -350,7 +350,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: conjunction-and-conditional-probability-8
 #| echo: false
 learnr2::question(
-  "Unlike conjunction, conditional probability is not commutative. Replace the code in that chunk so that it compares two conditional probabilities: the probability that a respondent is liberal given that they are a Democrat, and the probability that a respondent is a Democrat given that they are liberal. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Calculate the probability that a Democrat is liberal and the probability that a liberal is a Democrat. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -368,19 +368,44 @@ gss |>
 
 ###
 
-Only 38.9% of Democrats are liberal, whereas 52.1% of liberals are Democrats. Reversing the proposition and the condition keeps the numerator (7,025 liberal Democrats) unchanged while switching the denominator from 18,053 Democrats to 13,493 liberals.
+Only 38.9% of Democrats are liberal, but 52.1% of liberals are Democrats, so conditional probability is not commutative. Both count the same liberal Democrats, but one divides by all Democrats and the other by all liberals.
 
 ### Exercise 9
 
-Test a survey version of the Linda problem: given that a respondent is female (`sex == 2`), is she more likely to be a banker, or to be a banker who is also a liberal Democrat? Replace the code in that chunk so that it filters to female respondents and calculates both conditional probabilities. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between the probability that a Democrat is liberal and the probability that a liberal is a Democrat?
 
 ```{r}
 #| label: conjunction-and-conditional-probability-9
 #| echo: false
 learnr2::question(
-  "Test a survey version of the Linda problem: given that a respondent is female (sex == 2), is she more likely to be a banker, or to be a banker who is also a liberal Democrat? Replace the code in that chunk so that it filters to female respondents and calculates both conditional probabilities. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between the probability that a Democrat is liberal and the probability that a liberal is a Democrat?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Both start from the same people, the liberal Democrats. The first divides them by all Democrats and gives 38.9%, while the second divides them by all liberals and gives 52.1%.
+
+###
+
+Confusing $P(A \mid B)$ with $P(B \mid A)$ is one of the most common errors in statistical reasoning. Writing down the group you divide by keeps the two directions distinct.
+
+### Exercise 10
+
+Test a survey version of the Linda problem. Among women, calculate the probability of being a banker, and the probability of being a banker who is also a liberal Democrat. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: conjunction-and-conditional-probability-10
+#| echo: false
+learnr2::question(
+  "Test a survey version of the Linda problem. Among women, calculate the probability of being a banker, and the probability of being a banker who is also a liberal Democrat. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -389,7 +414,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: conjunction-and-conditional-probability-9-answer
+#| label: conjunction-and-conditional-probability-10-answer
 #| echo: true
 gss |>
   filter(sex == 2) |>
@@ -399,19 +424,19 @@ gss |>
 
 ###
 
-Among women in `gss`, 2.12% are bankers, compared with only 0.230% who are bankers and liberal Democrats (61 women out of 26,511). Notice also the contrast between `banker_given_female` (2.12%) and `female_given_banker` (77.1%): most bankers in the survey are women, yet very few women are bankers.
+Among women, 2.12% are bankers, but only 0.230% are bankers and liberal Democrats. A conjunction can never be more probable than one of its parts, which is the lesson of the Linda problem.
 
-### Exercise 10
+### Exercise 11
 
-Earlier we noted that party and ideology were less aligned in the early GSS waves than in recent ones. Replace the code in that chunk with a line plot across `year` showing two series: the conditional probability of being a Democrat given liberal, and the conditional probability of being liberal given Democrat. Render.
+Make a line plot across `year` of two conditional probabilities: the probability that a liberal is a Democrat, and the probability that a Democrat is liberal. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: conjunction-and-conditional-probability-10
+#| label: conjunction-and-conditional-probability-11
 #| echo: false
 learnr2::question(
-  "Earlier we noted that party and ideology were less aligned in the early GSS waves than in recent ones. Replace the code in that chunk with a line plot across year showing two series: the conditional probability of being a Democrat given liberal, and the conditional probability of being liberal given Democrat. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a line plot across year of two conditional probabilities: the probability that a liberal is a Democrat, and the probability that a Democrat is liberal. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -422,7 +447,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: conjunction-and-conditional-probability-10-answer
+#| label: conjunction-and-conditional-probability-11-answer
 #| echo: true
 #| fig-alt: "Two-line chart from 1974 to 2016 showing the conditional probabilities of being a Democrat given liberal and being liberal given Democrat. Both lines climb upward over the four decades, with Democrat given liberal remaining about 10 to 20 percentage points above liberal given Democrat."
 gss |>
@@ -436,19 +461,19 @@ gss |>
 
 ###
 
-Both conditional probabilities climbed substantially after 1980. In 1980, only 41.6% of liberals identified as Democrats and 27.1% of Democrats identified as liberal, whereas by 2016 those proportions had reached 56.9% and 47.7%.
+Both conditional probabilities climbed after 1980. In 1980, 41.6% of liberals were Democrats, and by 2016 the share was 56.9%.
 
-### Exercise 11
+### Exercise 12
 
-Improve the line plot. Add points for each survey wave, format the y-axis as percentages, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the sample size and source. Render.
+Improve the plot. Add a point for each survey wave, show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the sample size and source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: conjunction-and-conditional-probability-11
+#| label: conjunction-and-conditional-probability-12
 #| echo: false
 learnr2::question(
-  "Improve the line plot. Add points for each survey wave, format the y-axis as percentages, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the sample size and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add a point for each survey wave, show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the sample size and source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -459,7 +484,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: conjunction-and-conditional-probability-11-answer
+#| label: conjunction-and-conditional-probability-12-answer
 #| echo: true
 #| fig-alt: "Line and point chart from 1974 to 2016 of P(Democrat | Liberal) and P(Liberal | Democrat) in the GSS, shown as percentages. Both series rise by roughly 15 percentage points after 1980, reaching 57% and 48% in 2016, while keeping a persistent gap between the two directions of conditioning."
 gss |>
@@ -482,9 +507,34 @@ gss |>
 
 ###
 
-Even after decades of ideological sorting, the two curves never meet because Democrats outnumber liberals in every wave. In 2016, $P(\text{Democrat} \mid \text{Liberal})$ was 56.9% while $P(\text{Liberal} \mid \text{Democrat})$ was 47.7%, a nine-point reminder that $P(A \mid B)$ and $P(B \mid A)$ answer different questions.
+In 2016, 56.9% of liberals were Democrats, but only 47.7% of Democrats were liberal. Both rose by roughly 15 percentage points after 1980, as party and ideology became more closely aligned.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: conjunction-and-conditional-probability-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows, for each GSS wave from 1974 to 2016, the probability that a liberal is a Democrat and the probability that a Democrat is liberal. Both rose by roughly 15 percentage points after 1980, reaching 57% and 48% in 2016.
+
+###
+
+The two curves never meet because Democrats outnumber liberals in every wave. Dividing the same liberal Democrats by a larger group gives a smaller share.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -495,7 +545,7 @@ Add GSS conditional probability plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: conjunction-and-conditional-probability-12
+#| label: conjunction-and-conditional-probability-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add GSS conditional probability plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -513,11 +563,11 @@ a7c03f4 Initial commit
 
 ###
 
-Every number in the first section came from counting rows directly. Next we will verify the algebraic laws that let us compute conditional probabilities and conjunctions when we do not have row-level data.
+Party and ideology were less aligned in the 1970s than in recent years. That is one reason only about half of the liberals in `gss` are Democrats.
 
 ## Laws of probability
 
-In mathematical notation, $P(A)$ is the probability of proposition $A$, $P(A \text{ and } B)$ is the probability that both $A$ and $B$ hold, and $P(A \mid B)$ is the conditional probability of $A$ given that $B$ is true. Three theorems and the law of total probability connect them.
+$P(A \text{ and } B)$ is the probability that both $A$ and $B$ are true, and $P(A \mid B)$ is the probability of $A$ given that $B$ is true. Three theorems and the law of total probability connect them.
 
 ### Exercise 1
 
@@ -525,7 +575,7 @@ Theorem 1 expresses a conditional probability as the ratio of a conjunction to t
 
 $$P(A \mid B) = \frac{P(A \text{ and } B)}{P(B)}$$
 
-Start a new chunk that computes the probability that a banker is female in two ways: directly by conditioning on `indus10 == 6870`, and as the ratio of `P(female and banker)` to `P(banker)`. Render.
+Start a new chunk that calculates the probability that a banker is female in two ways: directly, and with Theorem 1. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -533,7 +583,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-1
 #| echo: false
 learnr2::question(
-  "Theorem 1 expresses a conditional probability as the ratio of a conjunction to the probability of the condition: P(A | B) = P(A and B) / P(B). Start a new chunk that computes the probability that a banker is female in two ways: directly by conditioning on indus10 == 6870, and as the ratio of P(female and banker) to P(banker). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Theorem 1 expresses a conditional probability as the ratio of a conjunction to the probability of the condition: P(A | B) = P(A and B) / P(B). Start a new chunk that calculates the probability that a banker is female in two ways: directly, and with Theorem 1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -551,7 +601,7 @@ gss |>
 
 ###
 
-Both columns equal `0.771`: dividing the 1.14% of all respondents who are female bankers by the 1.48% who are bankers gives the fraction of bankers who are women. In both calculations, total sample size cancels out, leaving 561 female bankers divided by 728 bankers.
+Both ways give 0.771, which is 561 female bankers divided by 728 bankers. The total number of respondents cancels out of the ratio.
 
 ### Exercise 2
 
@@ -559,7 +609,7 @@ Multiplying both sides of Theorem 1 by $P(B)$ yields Theorem 2, the *multiplicat
 
 $$P(A \text{ and } B) = P(B)\,P(A \mid B)$$
 
-Replace the code in that chunk so that it computes the probability of being both liberal and a Democrat first with `&`, and then with the multiplication rule by multiplying `P(Democrat)` by `P(liberal | Democrat)`. Render.
+Change the code so that it calculates the probability that a respondent is a liberal Democrat in two ways: directly, and with the multiplication rule. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -567,7 +617,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-2
 #| echo: false
 learnr2::question(
-  "Multiplying both sides of Theorem 1 by P(B) yields Theorem 2, the multiplication rule: P(A and B) = P(B) P(A | B). Replace the code in that chunk so that it computes the probability of being both liberal and a Democrat first with &, and then with the multiplication rule by multiplying P(Democrat) by P(liberal | Democrat). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Multiplying both sides of Theorem 1 by P(B) yields Theorem 2, the multiplication rule: P(A and B) = P(B) P(A | B). Change the code so that it calculates the probability that a respondent is a liberal Democrat in two ways: directly, and with the multiplication rule. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -585,7 +635,7 @@ gss |>
 
 ###
 
-Both expressions return `0.143`: multiplying the 36.6% of respondents who are Democrats by the 38.9% of Democrats who are liberal gives the 14.3% who are both. You would get the exact same `0.143` in the other order by multiplying `0.274` (liberals) by `0.521` (Democrats among liberals).
+Both ways give 0.143: 36.6% of respondents are Democrats, and 38.9% of those are liberal. Starting from the liberals, and the share of them who are Democrats, gives the same answer.
 
 ### Exercise 3
 
@@ -593,7 +643,7 @@ Because conjunction is commutative, $P(B)\,P(A \mid B) = P(A)\,P(B \mid A)$, and
 
 $$P(A \mid B) = \frac{P(A)\,P(B \mid A)}{P(B)}$$
 
-Replace the code in that chunk so that it computes the probability that a banker is liberal directly, and then computes it again via Bayes's Theorem from `P(liberal)`, `P(banker | liberal)`, and `P(banker)`. Render.
+Change the code so that it calculates the probability that a banker is liberal in two ways: directly, and with Bayes's Theorem. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -601,7 +651,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-3
 #| echo: false
 learnr2::question(
-  "Because conjunction is commutative, P(B) P(A | B) = P(A) P(B | A), and dividing both sides by P(B) gives Theorem 3, Bayes's Theorem: P(A | B) = P(A) P(B | A) / P(B). Replace the code in that chunk so that it computes the probability that a banker is liberal directly, and then computes it again via Bayes's Theorem from P(liberal), P(banker | liberal), and P(banker). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Because conjunction is commutative, P(B) P(A | B) = P(A) P(B | A), and dividing both sides by P(B) gives Theorem 3, Bayes's Theorem: P(A | B) = P(A) P(B | A) / P(B). Change the code so that it calculates the probability that a banker is liberal in two ways: directly, and with Bayes's Theorem. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -619,11 +669,11 @@ gss |>
 
 ###
 
-Both calculations return `0.224`, showing that 22.4% of bankers in `gss` are liberal. Only 1.21% of liberals work in banking, so flipping $P(\text{Banker} \mid \text{Liberal})$ into $P(\text{Liberal} \mid \text{Banker})$ scales it by the ratio of `P(liberal)` (`0.274`) to `P(banker)` (`0.0148`).
+Both ways give 0.224, so 22.4% of bankers are liberal. Bayes's Theorem turns the probability that a liberal is a banker into the probability that a banker is liberal.
 
 ### Exercise 4
 
-Conditioning and conjunction combine cleanly inside Bayes's Theorem, as when we compare $P(\text{Liberal} \mid \text{Female Banker})$ against $P(\text{Female Banker} \mid \text{Liberal})$. Replace the code in that chunk so that it computes the probability that a female banker (`sex == 2 & indus10 == 6870`) is liberal, the probability that a liberal is a female banker, and the first quantity recovered from the second via Bayes's Theorem. Render.
+Calculate the probability that a female banker is liberal, the probability that a liberal is a female banker, and the first again from the second with Bayes's Theorem. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -631,7 +681,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-4
 #| echo: false
 learnr2::question(
-  "Conditioning and conjunction combine cleanly inside Bayes's Theorem, as when we compare P(Liberal | Female Banker) against P(Female Banker | Liberal). Replace the code in that chunk so that it computes the probability that a female banker (sex == 2 & indus10 == 6870) is liberal, the probability that a liberal is a female banker, and the first quantity recovered from the second via Bayes's Theorem. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Calculate the probability that a female banker is liberal, the probability that a liberal is a female banker, and the first again from the second with Bayes's Theorem. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -650,11 +700,11 @@ gss |>
 
 ###
 
-Among the 561 female bankers, 22.5% are liberal, whereas among the 13,493 liberals, only 0.934% are female bankers (the same 126 women in the numerator, divided by two very different denominators). Multiplying `0.00934` by `0.274 / 0.0114` gives back `0.225` to the last digit.
+Among female bankers, 22.5% are liberal, but only 0.934% of liberals are female bankers. Bayes's Theorem works the same way when a condition is itself a conjunction.
 
 ### Exercise 5
 
-An [old political saying](https://quoteinvestigator.com/2014/02/24/heart-head/) claims that young adults tend to be liberal and older adults tend to be conservative. Defining `young` as `age < 30`, `old` as `age >= 65`, and `conservative` as `polviews >= 5`, replace the code in that chunk so that it computes four probabilities: a respondent is a young liberal, a young respondent is liberal, a respondent is an old conservative, and a conservative respondent is old. Render.
+Calculate four probabilities: a respondent is a young liberal, a young respondent is liberal, a respondent is an old conservative, and a conservative is old. Young means under 30, old means 65 or older, and conservative means a `polviews` of 5 or more. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -662,7 +712,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-5
 #| echo: false
 learnr2::question(
-  "An old political saying claims that young adults tend to be liberal and older adults tend to be conservative. Defining young as age < 30, old as age >= 65, and conservative as polviews >= 5, replace the code in that chunk so that it computes four probabilities: a respondent is a young liberal, a young respondent is liberal, a respondent is an old conservative, and a conservative respondent is old. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Calculate four probabilities: a respondent is a young liberal, a young respondent is liberal, a respondent is an old conservative, and a conservative is old. Young means under 30, old means 65 or older, and conservative means a polviews of 5 or more. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -682,15 +732,15 @@ gss |>
 
 ###
 
-Phrasing decides between conjunction and conditioning: "a respondent is a young liberal" is a conjunction (`0.0658`), whereas "a young respondent is liberal" conditions on youth (`0.339`). Likewise, "what fraction of conservatives are old" is `0.196`, whereas reversing the condition to ask what fraction of older respondents are conservative gives `0.387`.
+The phrasing decides between conjunction and conditioning. "A respondent is a young liberal" is a conjunction, 0.0658, but "a young respondent is liberal" conditions on youth, 0.339.
 
 ### Exercise 6
 
-The *law of total probability* states that when $B_1$ and $B_2$ are mutually exclusive (only one can be true) and collectively exhaustive (one of them must be true),
+When exactly one of $B_1$ and $B_2$ must be true, the *law of total probability* says that
 
 $$P(A) = P(B_1)\,P(A \mid B_1) + P(B_2)\,P(A \mid B_2)$$
 
-Replace the code in that chunk so that it computes `P(banker)` directly, along with the male multiplication-rule term (`sex == 1`), the female multiplication-rule term (`sex == 2`), and their sum. Render.
+Change the code so that it calculates the probability that a respondent is a banker directly, and again as the sum of a male term and a female term. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -698,7 +748,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-6
 #| echo: false
 learnr2::question(
-  "The law of total probability states that when B1 and B2 are mutually exclusive (only one can be true) and collectively exhaustive (one of them must be true), P(A) = P(B1) P(A | B1) + P(B2) P(A | B2). Replace the code in that chunk so that it computes P(banker) directly, along with the male multiplication-rule term (sex == 1), the female multiplication-rule term (sex == 2), and their sum. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "When exactly one of B1 and B2 must be true, the law of total probability says that P(A) = P(B1) P(A | B1) + P(B2) P(A | B2). Change the code so that it calculates the probability that a respondent is a banker directly, and again as the sum of a male term and a female term. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -718,7 +768,7 @@ gss |>
 
 ###
 
-Male bankers (`0.00339`) plus female bankers (`0.01138`) equals `0.01477`, matching `direct` because every respondent in this 1974-2016 extract is coded `1` or `2`. (NORC [added separate gender-identity questions](https://gss.norc.org/) to the GSS starting in 2018.)
+The male term, 0.00339, plus the female term, 0.01138, gives 0.01477, the direct answer. Sex splits `gss` into groups that are *mutually exclusive* and *collectively exhaustive*: every respondent is in exactly one.
 
 ### Exercise 7
 
@@ -726,7 +776,7 @@ When there are many mutually exclusive and collectively exhaustive categories $B
 
 $$P(A) = \sum_i P(B_i)\,P(A \mid B_i)$$
 
-Replace the code in that chunk so that, for each of the seven values of `polviews`, it produces a row with the group's share of all respondents `p_group`, its conditional probability of working in banking `p_banker_given_group`, and their product `contribution`, ordered by `polviews`. Render.
+For each of the seven values of `polviews`, calculate the group's share of all respondents, its probability of working in banking, and the product of the two. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -734,7 +784,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-7
 #| echo: false
 learnr2::question(
-  "When there are many mutually exclusive and collectively exhaustive categories Bi, the law of total probability is written as a sum: P(A) = sum_i P(Bi) P(A | Bi). Replace the code in that chunk so that, for each of the seven values of polviews, it produces a row with the group's share of all respondents p_group, its conditional probability of working in banking p_banker_given_group, and their product contribution, ordered by polviews. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "When there are many mutually exclusive and collectively exhaustive categories Bi, the law of total probability is written as a sum: P(A) = sum_i P(Bi) P(A | Bi). For each of the seven values of polviews, calculate the group's share of all respondents, its probability of working in banking, and the product of the two. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -755,11 +805,11 @@ gss |>
 
 ###
 
-Slightly conservative respondents (`polviews` equal to `5`) are most likely to work in banking at 1.78%, more than twice the 0.763% rate among extremely liberal respondents (`1`). Moderates (`4`) contribute the largest piece of the total (`0.00582`) because they make up 38.4% of the sample.
+Moderates, a `polviews` of 4, contribute the largest product because they make up 38.4% of the sample. Slightly conservative respondents are the most likely to work in banking, at 1.78%.
 
 ### Exercise 8
 
-Add a summary step to the end of that pipeline so that it sums `contribution` across all seven `polviews` groups and compares that sum alongside the overall probability of working in banking in `gss`. Render.
+Add a step that sums the seven products, and show the sum next to the overall probability of working in banking. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -767,7 +817,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-8
 #| echo: false
 learnr2::question(
-  "Add a summary step to the end of that pipeline so that it sums contribution across all seven polviews groups and compares that sum alongside the overall probability of working in banking in gss. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a step that sums the seven products, and show the sum next to the overall probability of working in banking. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -789,11 +839,11 @@ gss |>
 
 ###
 
-Summing the seven weighted conditional probabilities reproduces `0.0148` exactly. Storing mutually exclusive possibilities in the rows of a tibble, multiplying each group's probability by its conditional probability, and summing the products is the exact table structure used throughout Bayesian inference.
+The seven products sum to 0.0148, the overall probability of working in banking. A table with one row per possibility, a product in each row, and a sum at the bottom is the structure Bayesian inference uses throughout.
 
 ### Exercise 9
 
-The five survey decades (`"1970s"` through `"2010s"`, formed by rounding `year` down to the decade) also partition `gss` into mutually exclusive and collectively exhaustive groups. Replace the code in that chunk so that it builds a decade table with respondent count `n`, share of the survey `p_decade`, conditional banking probability `p_banker_given_decade`, and product `contribution`, ordered by decade. Render.
+The five survey decades, the 1970s through the 2010s, also split `gss` into groups where every respondent is in exactly one. Build the same table for decades, adding the number of respondents in each. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -801,7 +851,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-9
 #| echo: false
 learnr2::question(
-  "The five survey decades (\"1970s\" through \"2010s\", formed by rounding year down to the decade) also partition gss into mutually exclusive and collectively exhaustive groups. Replace the code in that chunk so that it builds a decade table with respondent count n, share of the survey p_decade, conditional banking probability p_banker_given_decade, and product contribution, ordered by decade. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The five survey decades, the 1970s through the 2010s, also split gss into groups where every respondent is in exactly one. Build the same table for decades, adding the number of respondents in each. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -824,11 +874,11 @@ gss |>
 
 ###
 
-The five `contribution` values sum once again to `0.0148`, and `p_banker_given_decade` uncovers a steady decline across waves: the share of respondents working in banking fell in every decade, from 1.70% in the 1970s to 1.22% in the 2010s.
+The five products again sum to 0.0148. The probability of working in banking fell in every decade, from 1.70% in the 1970s to 1.22% in the 2010s.
 
 ### Exercise 10
 
-Within each decade, the law of total probability decomposes $P(\text{Banker})$ into its `"Female"` and `"Male"` terms, $P(\text{Sex})\,P(\text{Banker} \mid \text{Sex})$. Replace the code in that chunk so that, for every decade and sex label, it calculates that sex's share of the decade `p_sex`, its conditional banking rate `p_banker_given_sex`, and their product `joint_banker`, ordered by decade and sex. Render.
+Within each decade, the law of total probability splits the probability of working in banking into a female term and a male term. For each decade and sex, calculate that sex's share of the decade, its probability of working in banking, and their product. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -836,7 +886,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: laws-of-probability-10
 #| echo: false
 learnr2::question(
-  "Within each decade, the law of total probability decomposes P(Banker) into its \"Female\" and \"Male\" terms, P(Sex) P(Banker | Sex). Replace the code in that chunk so that, for every decade and sex label, it calculates that sex's share of the decade p_sex, its conditional banking rate p_banker_given_sex, and their product joint_banker, ordered by decade and sex. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Within each decade, the law of total probability splits the probability of working in banking into a female term and a male term. For each decade and sex, calculate that sex's share of the decade, its probability of working in banking, and their product. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -861,11 +911,11 @@ gss |>
 
 ###
 
-In the 1970s, female bankers contributed `0.0131` and male bankers contributed `0.00393` to the decade's `0.0170` banking share. By the 2010s, the male term was nearly unchanged at `0.00362`, whereas the female term had dropped by more than a third to `0.00854`.
+In the 1970s, the female term was 0.0131 and the male term 0.00393. By the 2010s the male term was nearly unchanged, but the female term had dropped by more than a third.
 
 ### Exercise 11
 
-Replace the table output in that chunk with a stacked bar chart of `joint_banker` across `decade`, filled by `sex_label`, so the two law-of-total-probability terms stack up to each decade's overall banking share. Render.
+Replace the table with a stacked bar chart of the products by decade, one color for each sex, so that the two terms stack up to each decade's share in banking. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -873,7 +923,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: laws-of-probability-11
 #| echo: false
 learnr2::question(
-  "Replace the table output in that chunk with a stacked bar chart of joint_banker across decade, filled by sex_label, so the two law-of-total-probability terms stack up to each decade's overall banking share. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a stacked bar chart of the products by decade, one color for each sex, so that the two terms stack up to each decade's share in banking. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -902,11 +952,11 @@ gss |>
 
 ###
 
-Each bar visualizes $P(\text{Banker}) = P(\text{Female})\,P(\text{Banker} \mid \text{Female}) + P(\text{Male})\,P(\text{Banker} \mid \text{Male})$ within its decade. Because the male segment hovers near `0.0035` in every decade, the shrinking female segment accounts for nearly the entire decline.
+Each bar is the law of total probability for one decade, a female term stacked on a male term. The male segment stays near 0.0035, so the shrinking female segment accounts for nearly all of the decline.
 
 ### Exercise 12
 
-Improve the stacked bar chart. Format the y-axis as percentages, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the sample size and source. Render.
+Improve the chart. Show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the sample size and source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -914,7 +964,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: laws-of-probability-12
 #| echo: false
 learnr2::question(
-  "Improve the stacked bar chart. Format the y-axis as percentages, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the sample size and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the chart. Show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the sample size and source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -951,15 +1001,38 @@ gss |>
 
 ###
 
-Among women in `gss`, the conditional probability of working in banking fell from 2.56% in the 1970s to 1.55% in the 2010s as automated teller machines and online banking reduced branch teller jobs, while men's conditional rate stayed near 0.80%.
+Among women, the probability of working in banking fell from 2.56% in the 1970s to 1.55% in the 2010s, while for men it stayed near 0.80%. Automated teller machines and online banking reduced branch teller jobs over these years.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: laws-of-probability-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the share of GSS respondents who work in banking in each decade, split into a female part and a male part. It falls from 1.7% in the 1970s to 1.2% in the 2010s, as the female part shrinks and the male part stays near 0.4%.
+
+###
+
+The male term is small in every decade, even though men are nearly half of the respondents, because only about 0.80% of men work in banking.
 
 ## Summary
 
-This tutorial covered [Chapter 1: Probability](https://allendowney.github.io/ThinkBayes2/chap01.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to compute probabilities, conjunctions, and conditional probabilities from survey data, derive Bayes's Theorem from the multiplication rule, and apply the law of total probability across groups.
+This tutorial covered [Chapter 1: Probability](https://allendowney.github.io/ThinkBayes2/chap01.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You computed probabilities, conjunctions, and conditional probabilities by counting survey responses, and checked Bayes's Theorem and the law of total probability.
 
-When we have all of the data, we can compute any probability, conjunction, or conditional probability just by counting. Often we do not have the complete data, and in those cases these formulas --- especially Bayes's Theorem and the law of total probability --- let us compute the conditional probabilities we want from the probabilities we already know.
-
-For the original experiment behind Linda the Banker, read Tversky and Kahneman's 1983 article, ["Extensional Versus Intuitive Reasoning: The Conjunction Fallacy in Probability Judgment"](https://doi.org/10.1037/0033-295X.90.4.293), and Stephen Jay Gould's reflection in ["The Streak of Streaks"](https://doi.org/10.1080/09332480.1989.10554932). To explore the full survey documentation and codebooks, visit the [General Social Survey](https://gss.norc.org/) at NORC.
+For the original Linda experiment, read Tversky and Kahneman's 1983 article, ["Extensional Versus Intuitive Reasoning: The Conjunction Fallacy in Probability Judgment"](https://doi.org/10.1037/0033-295X.90.4.293), and Stephen Jay Gould's ["The Streak of Streaks"](https://doi.org/10.1080/09332480.1989.10554932). The [General Social Survey](https://gss.norc.org/) at NORC has the full survey documentation.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -987,7 +1060,7 @@ https://github.com/your-github-username/probability/blob/main/analysis.qmd
 
 ###
 
-Confusing $P(A \mid B)$ with $P(B \mid A)$ is one of the most common errors in statistical reasoning, whether comparing female bankers with women overall or testing a medical diagnosis. Writing down both the numerator and the condition's denominator keeps the two directions distinct.
+When we have all of the data, we can compute any probability just by counting. When we do not, Bayes's Theorem and the law of total probability let us compute the probabilities we want from the ones we know.
 
 ### Exercise 2
 
@@ -1017,7 +1090,7 @@ https://your-github-username.github.io/probability/
 
 ###
 
-In the next tutorial, Bayes's Theorem moves from verifying counts in a known table to updating beliefs about unknown hypotheses when new data arrive.
+Bayes's Theorem matters most when we cannot count directly. Bayesian inference uses it to update the probability of a hypothesis when new data arrive.
 
 ## Your Answers
 

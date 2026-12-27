@@ -35,7 +35,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 12: Classification](https://allendowney.github.io/ThinkBayes2/chap12.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to classify Antarctic penguin species using Gaussian feature likelihoods, combine multiple measurements in a naive Bayesian classifier, and model correlated features with a bivariate normal distribution.
+This tutorial covers [Chapter 12: Classification](https://allendowney.github.io/ThinkBayes2/chap12.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will classify Antarctic penguins by species from their measurements, first with a naive Bayesian classifier and then with a model that accounts for correlated features. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -73,7 +73,7 @@ analysis_files
 
 ###
 
-Classification might be the best-known application of Bayesian methods, made famous in the 1990s as the basis of the first generation of spam filters. The same Bayesian update rule can classify biological specimens from continuous physical measurements.
+Classification might be the best-known application of Bayesian methods, made famous in the 1990s by the first spam filters. The same update can classify animals from their physical measurements.
 
 ### Exercise 2
 
@@ -201,11 +201,11 @@ penguins_raw |>
 
 ###
 
-Every row has a recorded `Species`, while 2 rows are missing all four physical measurements (`Culmen Length (mm)`, `Culmen Depth (mm)`, `Flipper Length (mm)`, and `Body Mass (g)`). In bird anatomy, the *culmen* is the upper ridge along the top of the beak.
+Every row has a recorded `Species`, while 2 rows are missing all four physical measurements. In bird anatomy, the *culmen* is the upper ridge along the top of the beak.
 
 ### Exercise 3
 
-Modify the chunk so it saves a cleaned tibble named `penguins` that drops rows missing `Body Mass (g)` and adds a `species` column holding just the first word of `Species` (`"Adelie"`, `"Chinstrap"`, or `"Gentoo"`), then counts the penguins in each `species`. Render.
+Change the chunk to save a cleaned tibble named `penguins` that drops the rows with no measurements and adds a `species` column holding just the first word of `Species`. Count the penguins in each `species`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -213,7 +213,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-3
 #| echo: false
 learnr2::question(
-  "Modify the chunk so it saves a cleaned tibble named penguins that drops rows missing Body Mass (g) and adds a species column holding just the first word of Species (\"Adelie\", \"Chinstrap\", or \"Gentoo\"), then counts the penguins in each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the chunk to save a cleaned tibble named penguins that drops the rows with no measurements and adds a species column holding just the first word of Species. Count the penguins in each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -234,11 +234,11 @@ penguins |>
 
 ###
 
-Dropping the 2 unmeasured birds leaves 342 complete penguins across the three species: 151 `Adelie`, 68 `Chinstrap`, and 123 `Gentoo`. Because the same 2 rows lacked all four measurements, every row in `penguins` now has complete values on all four traits.
+Dropping the 2 unmeasured birds leaves 342 penguins, each with all four measurements. `Chinstrap` is the smallest group, with 68 birds.
 
 ### Exercise 4
 
-Delete the counting pipe from the data chunk so it only creates `penguins`. Start a new chunk that computes the sample mean and standard deviation of `Culmen Length (mm)`, `Culmen Depth (mm)`, `Flipper Length (mm)`, and `Body Mass (g)` for each `species`, sorted by feature and species. Render.
+Delete the count, so that the data chunk only creates `penguins`. Start a new chunk that shows the mean and standard deviation of each of the four measurements for each `species`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -246,7 +246,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-4
 #| echo: false
 learnr2::question(
-  "Delete the counting pipe from the data chunk so it only creates penguins. Start a new chunk that computes the sample mean and standard deviation of Culmen Length (mm), Culmen Depth (mm), Flipper Length (mm), and Body Mass (g) for each species, sorted by feature and species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Delete the count, so that the data chunk only creates penguins. Start a new chunk that shows the mean and standard deviation of each of the four measurements for each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -274,11 +274,11 @@ penguins |>
 
 ###
 
-Measurements are most useful for classification when there are substantial differences between species and small variation within species. `Culmen Length (mm)` separates `Adelie` (mean 38.8 mm) from `Chinstrap` (48.8 mm) and `Gentoo` (47.5 mm), whereas `Body Mass (g)`, `Culmen Depth (mm)`, and `Flipper Length (mm)` separate `Gentoo` (mean mass 5,076 g and flipper 217 mm) from the other two species.
+Measurements are most useful for classification when species differ a lot and vary little within each species. Culmen length separates `Adelie`, at a mean of 38.8 mm, from the other two, while the other three measurements separate `Gentoo` from the rest.
 
 ### Exercise 5
 
-Suppose we observe a penguin with `Flipper Length (mm)` equal to 193 mm and assign an equal `1/3` prior probability to each `species`. Replace the working chunk with a Bayesian update table that fits each species' normal mean and standard deviation for `Flipper Length (mm)`, evaluates the normal probability density at 193 as `likelihood`, and computes the normalized `posterior` probability for each `species`. Render.
+Suppose a penguin has a `Flipper Length (mm)` of 193, and each species has a prior of 1/3. Replace the working chunk with a Bayes table whose likelihood comes from a normal model of flipper length for each species. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -286,7 +286,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-5
 #| echo: false
 learnr2::question(
-  "Suppose we observe a penguin with Flipper Length (mm) equal to 193 mm and assign an equal 1/3 prior probability to each species. Replace the working chunk with a Bayesian update table that fits each species' normal mean and standard deviation for Flipper Length (mm), evaluates the normal probability density at 193 as likelihood, and computes the normalized posterior probability for each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose a penguin has a Flipper Length (mm) of 193, and each species has a prior of 1/3. Replace the working chunk with a Bayes table whose likelihood comes from a normal model of flipper length for each species. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -314,11 +314,11 @@ penguins |>
 
 ###
 
-A probability density is not a probability, yet it is proportional to the likelihood of the measurement under each normal model, so we can use it directly to update the prior. A penguin with a 193 mm flipper is almost certainly not a `Gentoo` (posterior 0.000551), leaving `Adelie` (0.514) and `Chinstrap` (0.486) nearly tied.
+A probability density is not a probability, but it is proportional to the likelihood, so we can use it to update the prior. A 193 mm flipper all but rules out `Gentoo`, leaving `Adelie` and `Chinstrap` nearly tied.
 
 ### Exercise 6
 
-Now suppose we observe a penguin with `Culmen Length (mm)` equal to 48 mm, again starting from an equal `1/3` prior across the three species. Update the working chunk to compute the Gaussian `likelihood` and `posterior` probability for each `species` at a culmen length of 48 mm. Render.
+Now suppose a penguin has a `Culmen Length (mm)` of 48, again with equal priors. Update the table to use culmen length instead. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -326,7 +326,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-6
 #| echo: false
 learnr2::question(
-  "Now suppose we observe a penguin with Culmen Length (mm) equal to 48 mm, again starting from an equal 1/3 prior across the three species. Update the working chunk to compute the Gaussian likelihood and posterior probability for each species at a culmen length of 48 mm. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now suppose a penguin has a Culmen Length (mm) of 48, again with equal priors. Update the table to use culmen length instead. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -354,11 +354,11 @@ penguins |>
 
 ###
 
-Using one feature at a time can rule out one species, yet it rarely identifies a single species with high confidence. A 48 mm culmen nearly rules out `Adelie` (posterior 0.00156) while leaving `Gentoo` (0.524) and `Chinstrap` (0.475) almost equally likely.
+One feature can rule out a species, but it rarely identifies one with confidence. A 48 mm culmen nearly rules out `Adelie`, while leaving `Gentoo` and `Chinstrap` almost equally likely.
 
 ### Exercise 7
 
-Now classify a penguin measured on *both* traits (`Flipper Length (mm)` equal to 193 mm and `Culmen Length (mm)` equal to 48 mm) using naive Bayesian classification: from an equal `1/3` prior, multiply each species' two univariate Gaussian densities to form `likelihood` and normalize to get `posterior`. Render.
+Now classify a penguin with *both* measurements, a 193 mm flipper and a 48 mm culmen. Use naive Bayes: multiply each species' two normal densities to get its likelihood. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -366,7 +366,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-7
 #| echo: false
 learnr2::question(
-  "Now classify a penguin measured on both traits (Flipper Length (mm) equal to 193 mm and Culmen Length (mm) equal to 48 mm) using naive Bayesian classification: from an equal 1/3 prior, multiply each species' two univariate Gaussian densities to form likelihood and normalize to get posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now classify a penguin with both measurements, a 193 mm flipper and a 48 mm culmen. Use naive Bayes: multiply each species' two normal densities to get its likelihood. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -396,11 +396,11 @@ penguins |>
 
 ###
 
-Multiplying the two feature densities in one step produces the exact same posterior as updating sequentially one measurement at a time. Because 193 mm rules out `Gentoo` (0.00125) and 48 mm rules out `Adelie` (0.00346), the combined update identifies `Chinstrap` with 0.995 posterior probability.
+Multiplying the two densities gives the same posterior as updating on one measurement and then the other. The flipper rules out `Gentoo` and the culmen rules out `Adelie`, so `Chinstrap` reaches 0.995.
 
 ### Exercise 8
 
-Apply this two-feature naive Bayesian classifier (`Flipper Length (mm)` and `Culmen Length (mm)`, equal `1/3` prior) to every row of `penguins`, assign each penguin to the species with the highest posterior probability, and summarize the number `correct`, `total` penguins, and overall `accuracy`. Render.
+Apply this two-feature classifier to every penguin in `penguins`, predict the species with the highest posterior, and summarize how many it gets right. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -408,7 +408,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-8
 #| echo: false
 learnr2::question(
-  "Apply this two-feature naive Bayesian classifier (Flipper Length (mm) and Culmen Length (mm), equal 1/3 prior) to every row of penguins, assign each penguin to the species with the highest posterior probability, and summarize the number correct, total penguins, and overall accuracy. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Apply this two-feature classifier to every penguin in penguins, predict the species with the highest posterior, and summarize how many it gets right. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -447,11 +447,11 @@ penguins |>
 
 ###
 
-With just flipper length and culmen length, the naive Bayesian classifier identifies 324 of the 342 penguins correctly, an accuracy of 0.947 (nearly 95%). When every species shares the same `1/3` prior, that constant cancels out when dividing by the sum, so normalizing the likelihoods directly yields the exact posterior probabilities.
+With just two measurements, the classifier gets 324 of the 342 penguins right, an accuracy of 0.947. With equal priors, the prior cancels when we normalize, so the normalized likelihoods are the posteriors.
 
 ### Exercise 9
 
-Extend the naive Bayesian classifier to multiply univariate Gaussian densities across **all four** measurements (`Culmen Length (mm)`, `Culmen Depth (mm)`, `Flipper Length (mm)`, and `Body Mass (g)`) for all 342 penguins, and display a cross-tabulation table with true `species` down the rows and predicted species (`Adelie`, `Chinstrap`, `Gentoo`) across the columns. Render.
+Extend the classifier to use **all four** measurements. Show a table with the true species down the rows and the predicted species across the columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -459,7 +459,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gaussian-likelihoods-and-naive-bayes-9
 #| echo: false
 learnr2::question(
-  "Extend the naive Bayesian classifier to multiply univariate Gaussian densities across all four measurements (Culmen Length (mm), Culmen Depth (mm), Flipper Length (mm), and Body Mass (g)) for all 342 penguins, and display a cross-tabulation table with true species down the rows and predicted species (Adelie, Chinstrap, Gentoo) across the columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Extend the classifier to use all four measurements. Show a table with the true species down the rows and the predicted species across the columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -502,11 +502,11 @@ penguins |>
 
 ###
 
-Adding culmen depth and body mass raises overall accuracy to 331 of 342 penguins (96.8%), including all 123 `Gentoo` penguins with zero errors. The remaining 11 mistakes occur strictly between `Adelie` and `Chinstrap`, with 6 `Adelie` classified as `Chinstrap` and 5 `Chinstrap` classified as `Adelie`.
+With four measurements, the classifier gets 331 of 342 penguins right. All 11 mistakes confuse `Adelie` with `Chinstrap`, and every `Gentoo` is classified correctly.
 
 ### Exercise 10
 
-To see why our normal models work and why those 11 errors fall between `Adelie` and `Chinstrap`, replace the working chunk with a four-panel empirical cumulative distribution function (CDF) plot of `Body Mass (g)`, `Culmen Depth (mm)`, `Culmen Length (mm)`, and `Flipper Length (mm)`, colored by `species` with a free x-axis scale in each panel. Render.
+Replace the working chunk with a plot of the empirical cumulative distribution function (CDF) of each of the four measurements, with one panel per measurement and one color per species. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -514,7 +514,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gaussian-likelihoods-and-naive-bayes-10
 #| echo: false
 learnr2::question(
-  "To see why our normal models work and why those 11 errors fall between Adelie and Chinstrap, replace the working chunk with a four-panel empirical cumulative distribution function (CDF) plot of Body Mass (g), Culmen Depth (mm), Culmen Length (mm), and Flipper Length (mm), colored by species with a free x-axis scale in each panel. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the working chunk with a plot of the empirical cumulative distribution function (CDF) of each of the four measurements, with one panel per measurement and one color per species. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -542,11 +542,11 @@ penguins |>
 
 ###
 
-Every empirical CDF follows the smooth sigmoid shape characteristic of a normal distribution, confirming that Gaussian densities are a sensible likelihood model for all four traits. In three of the four panels (`Body Mass (g)`, `Culmen Depth (mm)`, and `Flipper Length (mm)`), the `Adelie` and `Chinstrap` curves heavily overlap, leaving `Culmen Length (mm)` to do most of the work separating them.
+Each empirical CDF has the smooth S shape of a normal distribution, so normal models are a sensible choice. `Adelie` and `Chinstrap` overlap in three of the four panels, leaving culmen length to separate them.
 
 ### Exercise 11
 
-Improve the four-panel empirical CDF plot. Format the y-axis as percentages, give the plot a minimal theme, and add a title, human-readable axis and legend labels, a subtitle stating the main takeaway, and a caption naming the sample size and data source. Render.
+Improve the plot. Show the y-axis as percentages. Add a title, axis and legend labels, a subtitle stating the main takeaway, a caption naming the sample size and data source, and a theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -554,7 +554,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gaussian-likelihoods-and-naive-bayes-11
 #| echo: false
 learnr2::question(
-  "Improve the four-panel empirical CDF plot. Format the y-axis as percentages, give the plot a minimal theme, and add a title, human-readable axis and legend labels, a subtitle stating the main takeaway, and a caption naming the sample size and data source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show the y-axis as percentages. Add a title, axis and legend labels, a subtitle stating the main takeaway, a caption naming the sample size and data source, and a theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -592,9 +592,34 @@ penguins |>
 
 ###
 
-Even on `Culmen Length (mm)`, the top 5% of `Adelie` beaks (above 43 mm) overlap the bottom 10% of `Chinstrap` beaks, which is exactly where the 11 misclassified birds sit.
+Even on culmen length, the longest `Adelie` beaks, above 43 mm, overlap the shortest `Chinstrap` beaks. That overlap is where the 11 misclassified birds sit.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: gaussian-likelihoods-and-naive-bayes-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the cumulative distribution of each of four measurements for each of three penguin species. No single measurement separates all three species, but together they distinguish almost every bird.
+
+###
+
+These curves come straight from the data, with no model. The normal densities in our classifier are smooth approximations of them.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -605,7 +630,7 @@ Add naive Bayesian penguin classification
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: gaussian-likelihoods-and-naive-bayes-12
+#| label: gaussian-likelihoods-and-naive-bayes-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add naive Bayesian penguin classification In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -627,11 +652,11 @@ The classifier in this section is called *naive* because multiplying univariate 
 
 ## Joint distributions and multivariate normal models
 
-Within any penguin species, bigger birds tend to have bigger flippers, longer beaks, and heavier bodies at the same time. Modeling the joint distribution of features with a multivariate normal distribution captures those positive within-species correlations instead of counting shared body size multiple times.
+Within each species, bigger birds tend to have bigger flippers, longer beaks, and heavier bodies at once. A multivariate normal distribution models these correlations, instead of counting body size several times.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that calculates, for each `species` in `penguins`, the variance of `Flipper Length (mm)`, the variance of `Culmen Length (mm)`, their covariance, and their Pearson correlation. Render.
+Start a new chunk that shows, for each `species`, the variances of `Flipper Length (mm)` and `Culmen Length (mm)`, their covariance, and their correlation. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -639,7 +664,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-and-multivariate-normal-models-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that calculates, for each species in penguins, the variance of Flipper Length (mm), the variance of Culmen Length (mm), their covariance, and their Pearson correlation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that shows, for each species, the variances of Flipper Length (mm) and Culmen Length (mm), their covariance, and their correlation. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -663,11 +688,11 @@ penguins |>
 
 ###
 
-A multivariate normal distribution is defined by a vector of feature means and a *covariance matrix* holding variances for spread and covariances for linear dependence. Within every species, flipper length and culmen length are positively correlated: 0.326 in `Adelie`, 0.472 in `Chinstrap`, and 0.661 in `Gentoo`.
+A multivariate normal distribution is defined by a vector of means and a *covariance matrix*, which holds the variances and covariances. Flipper length and culmen length are positively correlated in every species, from 0.326 in `Adelie` to 0.661 in `Gentoo`.
 
 ### Exercise 2
 
-Replace the working chunk so it checks whether positive within-species correlation holds across all body traits, computing for each `species` the correlation of `Body Mass (g)` with `Flipper Length (mm)`, `Culmen Length (mm)`, and `Culmen Depth (mm)`. Render.
+Replace the code so that it shows, for each `species`, the correlation of `Body Mass (g)` with each of the other three measurements. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -675,7 +700,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: joint-distributions-and-multivariate-normal-models-2
 #| echo: false
 learnr2::question(
-  "Replace the working chunk so it checks whether positive within-species correlation holds across all body traits, computing for each species the correlation of Body Mass (g) with Flipper Length (mm), Culmen Length (mm), and Culmen Depth (mm). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it shows, for each species, the correlation of Body Mass (g) with each of the other three measurements. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -698,19 +723,44 @@ penguins |>
 
 ###
 
-Every single within-species correlation is strongly positive, ranging from 0.468 (`Adelie` mass and flipper length) up to 0.719 (`Gentoo` mass and culmen depth). Because a heavy penguin is likely to be large on all four traits at once, naive Bayes double-counts body size and produces overconfident posteriors when an individual sits in the tail of its species.
+Every within-species correlation is positive, from 0.468 to 0.719. Naive Bayes assumes the features are independent within each species, so it counts a big penguin's size several times over.
 
 ### Exercise 3
 
-Update the working chunk to nest `penguins` by `species`, compute the two-element mean vector and `2 x 2` covariance matrix of `Flipper Length (mm)` and `Culmen Length (mm)` for each species, and print `Gentoo`'s covariance matrix. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does naive Bayes assume about the features?
 
 ```{r}
 #| label: joint-distributions-and-multivariate-normal-models-3
 #| echo: false
 learnr2::question(
-  "Update the working chunk to nest penguins by species, compute the two-element mean vector and 2 x 2 covariance matrix of Flipper Length (mm) and Culmen Length (mm) for each species, and print Gentoo's covariance matrix. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does naive Bayes assume about the features?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Naive Bayes assumes that the features are independent within each species. Penguin measurements are positively correlated, so it counts body size more than once.
+
+###
+
+Counting the same evidence twice makes a classifier overconfident. That matters most for a bird in the tail of its species, such as an unusually large or small one.
+
+### Exercise 4
+
+Change the code to find, for each species, the mean vector and covariance matrix of `Flipper Length (mm)` and `Culmen Length (mm)`. Print the covariance matrix for `Gentoo`. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: joint-distributions-and-multivariate-normal-models-4
+#| echo: false
+learnr2::question(
+  "Change the code to find, for each species, the mean vector and covariance matrix of Flipper Length (mm) and Culmen Length (mm). Print the covariance matrix for Gentoo. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -719,7 +769,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-3-answer
+#| label: joint-distributions-and-multivariate-normal-models-4-answer
 #| echo: true
 penguins |>
   nest(.by = species) |>
@@ -733,19 +783,19 @@ penguins |>
 
 ###
 
-The elements on the diagonal are the variances of `Flipper Length (mm)` (42.05) and `Culmen Length (mm)` (9.50) among `Gentoo` penguins, while the off-diagonal entry (13.21) is their covariance. Replacing the off-diagonal covariances with zeros reduces a bivariate normal density to the exact product of univariate densities used by naive Bayes.
+The diagonal holds the variances of flipper length and culmen length among `Gentoo`, and the off-diagonal entry, 13.21, is their covariance. Setting the covariance to zero turns the bivariate normal density into the product of densities that naive Bayes uses.
 
-### Exercise 4
+### Exercise 5
 
-Use **mvtnorm** to classify a penguin with `Flipper Length (mm)` equal to 193 mm and `Culmen Length (mm)` equal to 48 mm under each species' correlated bivariate normal distribution from an equal `1/3` prior, displaying `species`, `prior`, `likelihood`, and `posterior`. Render.
+Use **mvtnorm** to classify the penguin with a 193 mm flipper and a 48 mm culmen, using each species' bivariate normal distribution and equal priors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-4
+#| label: joint-distributions-and-multivariate-normal-models-5
 #| echo: false
 learnr2::question(
-  "Use mvtnorm to classify a penguin with Flipper Length (mm) equal to 193 mm and Culmen Length (mm) equal to 48 mm under each species' correlated bivariate normal distribution from an equal 1/3 prior, displaying species, prior, likelihood, and posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Use mvtnorm to classify the penguin with a 193 mm flipper and a 48 mm culmen, using each species' bivariate normal distribution and equal priors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -754,7 +804,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-4-answer
+#| label: joint-distributions-and-multivariate-normal-models-5-answer
 #| echo: true
 penguins |>
   nest(.by = species) |>
@@ -771,19 +821,19 @@ penguins |>
 
 ###
 
-`Chinstrap` reaches a posterior probability of 0.997, while `Gentoo` drops nearly 400-fold from 0.00125 under naive Bayes down to 0.00000315. Because `Gentoo` flipper and culmen lengths correlate strongly (0.661), a `Gentoo` with an unusually short 193 mm flipper would almost never simultaneously have an above-average 48 mm beak.
+`Chinstrap` reaches 0.997. In `Gentoo`, flipper and culmen length are strongly correlated, so a `Gentoo` with a short flipper would almost never have a long beak.
 
-### Exercise 5
+### Exercise 6
 
-To see naive Bayes independence overconfidence directly, compare the two-feature naive Bayes posterior (`post_naive`) and the correlated bivariate normal posterior (`post_mvn`) side by side for a small `Chinstrap` in the dataset with `Flipper Length (mm)` equal to 181 mm and `Culmen Length (mm)` equal to 42.4 mm. Render.
+Show the posteriors from two-feature naive Bayes and from the bivariate normal model side by side, for a small `Chinstrap` with a 181 mm flipper and a 42.4 mm culmen. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-5
+#| label: joint-distributions-and-multivariate-normal-models-6
 #| echo: false
 learnr2::question(
-  "To see naive Bayes independence overconfidence directly, compare the two-feature naive Bayes posterior (post_naive) and the correlated bivariate normal posterior (post_mvn) side by side for a small Chinstrap in the dataset with Flipper Length (mm) equal to 181 mm and Culmen Length (mm) equal to 42.4 mm. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the posteriors from two-feature naive Bayes and from the bivariate normal model side by side, for a small Chinstrap with a 181 mm flipper and a 42.4 mm culmen. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -792,7 +842,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-5-answer
+#| label: joint-distributions-and-multivariate-normal-models-6-answer
 #| echo: true
 penguins |>
   nest(.by = species) |>
@@ -810,19 +860,19 @@ penguins |>
 
 ###
 
-Naive Bayes assigns a 0.922 posterior probability to the wrong species (`Adelie`) and only 0.0777 to `Chinstrap` because it treats a short flipper and a short beak as two independent pieces of evidence against `Chinstrap`. Accounting for positive correlation (`0.472` in `Chinstrap`) cuts `Adelie`'s probability to 0.557 and raises `Chinstrap`'s nearly sixfold to 0.443.
+Naive Bayes gives 0.922 to the wrong species, `Adelie`, because it treats a short flipper and a short beak as two independent pieces of evidence. Accounting for correlation cuts `Adelie` to 0.557.
 
-### Exercise 6
+### Exercise 7
 
-Classify all 342 penguins in `penguins` using the correlated bivariate normal model on `Flipper Length (mm)` and `Culmen Length (mm)` (equal `1/3` prior), and display the cross-tabulation of true `species` down the rows against predicted species across the columns. Render.
+Classify all 342 penguins with the bivariate normal model, and show the true species down the rows against the predicted species across the columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-6
+#| label: joint-distributions-and-multivariate-normal-models-7
 #| echo: false
 learnr2::question(
-  "Classify all 342 penguins in penguins using the correlated bivariate normal model on Flipper Length (mm) and Culmen Length (mm) (equal 1/3 prior), and display the cross-tabulation of true species down the rows against predicted species across the columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Classify all 342 penguins with the bivariate normal model, and show the true species down the rows against the predicted species across the columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -831,7 +881,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-6-answer
+#| label: joint-distributions-and-multivariate-normal-models-7-answer
 #| echo: true
 mvn_2d <- penguins |>
   nest(.by = species) |>
@@ -858,19 +908,19 @@ penguins |>
 
 ###
 
-The correlated bivariate normal classifier gets 326 of 342 penguins right (`144 + 61 + 121`), an accuracy of 95.3% compared with 94.7% (324 of 342) for two-feature naive Bayes. `Chinstrap` improves from 59 to 61 correct classifications out of 68 birds.
+The bivariate normal model gets 326 of 342 penguins right, compared with 324 for two-feature naive Bayes.
 
-### Exercise 7
+### Exercise 8
 
-Filter the 342 penguins to just the rows where two-feature naive Bayes and the correlated bivariate normal model predict different species, showing true `species`, both measurements, each model's predicted species, and each model's winning posterior probability. Render.
+Show only the penguins on which two-feature naive Bayes and the bivariate normal model disagree, with each one's true species, measurements, and each model's prediction and posterior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-7
+#| label: joint-distributions-and-multivariate-normal-models-8
 #| echo: false
 learnr2::question(
-  "Filter the 342 penguins to just the rows where two-feature naive Bayes and the correlated bivariate normal model predict different species, showing true species, both measurements, each model's predicted species, and each model's winning posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show only the penguins on which two-feature naive Bayes and the bivariate normal model disagree, with each one's true species, measurements, and each model's prediction and posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -879,7 +929,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-7-answer
+#| label: joint-distributions-and-multivariate-normal-models-8-answer
 #| echo: true
 mvn_2d <- penguins |>
   nest(.by = species) |>
@@ -922,19 +972,19 @@ penguins |>
 
 ###
 
-The two models disagree on only 8 borderline penguins, with the correlated bivariate normal model right on 5 of the 8 compared with 3 for naive Bayes. For the large `Chinstrap` with a 210 mm flipper and 52 mm culmen, naive Bayes predicts `Gentoo` (0.716), whereas the correlated model sees that a below-average 210 mm `Gentoo` would rarely have a 52 mm beak and assigns 0.929 to `Chinstrap`.
+The models disagree on only 8 penguins, and the bivariate normal model is right on 5 of them. For one large `Chinstrap`, naive Bayes predicts `Gentoo`, while the correlated model gives `Chinstrap` 0.929.
 
-### Exercise 8
+### Exercise 9
 
-The gap grows wider when we combine all four positively correlated traits (`Culmen Length (mm)`, `Culmen Depth (mm)`, `Flipper Length (mm)`, and `Body Mass (g)`). Compare four-feature naive Bayes against a four-dimensional multivariate normal classifier across all 342 penguins, displaying a two-row summary table with `model`, `correct` count, `accuracy`, and mean posterior probability on misclassified birds (`mean_wrong_conf`). Render.
+Compare four-feature naive Bayes with a four-dimensional multivariate normal classifier on all 342 penguins. Show each model's number correct, its accuracy, and its average posterior on the birds it gets wrong. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-8
+#| label: joint-distributions-and-multivariate-normal-models-9
 #| echo: false
 learnr2::question(
-  "The gap grows wider when we combine all four positively correlated traits (Culmen Length (mm), Culmen Depth (mm), Flipper Length (mm), and Body Mass (g)). Compare four-feature naive Bayes against a four-dimensional multivariate normal classifier across all 342 penguins, displaying a two-row summary table with model, correct count, accuracy, and mean posterior probability on misclassified birds (mean_wrong_conf). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare four-feature naive Bayes with a four-dimensional multivariate normal classifier on all 342 penguins. Show each model's number correct, its accuracy, and its average posterior on the birds it gets wrong. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -943,7 +993,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-8-answer
+#| label: joint-distributions-and-multivariate-normal-models-9-answer
 #| echo: true
 mvn_4d <- penguins |>
   nest(.by = species) |>
@@ -998,19 +1048,19 @@ tibble(
 
 ###
 
-Modeling the full `4 x 4` covariance matrix raises accuracy from 331 of 342 (0.968) to 339 of 342 (0.991), eliminating 8 of naive Bayes's 11 errors. When four-feature naive Bayes is wrong, it assigns an average posterior probability of 0.868 to the wrong species because four correlated size measurements get multiplied as if independent.
+Modeling the full covariance matrix raises the number correct from 331 to 339. When four-feature naive Bayes is wrong, it is confidently wrong, with an average posterior of 0.868 on the wrong species.
 
-### Exercise 9
+### Exercise 10
 
-Inspect the 11 penguins misclassified by four-feature naive Bayes, showing true `species`, `Sex`, naive Bayes prediction and confidence, and four-dimensional multivariate normal prediction and confidence. Render.
+Show the 11 penguins that four-feature naive Bayes gets wrong, with each one's true species, `Sex`, and both models' predictions and posteriors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-9
+#| label: joint-distributions-and-multivariate-normal-models-10
 #| echo: false
 learnr2::question(
-  "Inspect the 11 penguins misclassified by four-feature naive Bayes, showing true species, Sex, naive Bayes prediction and confidence, and four-dimensional multivariate normal prediction and confidence. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Show the 11 penguins that four-feature naive Bayes gets wrong, with each one's true species, Sex, and both models' predictions and posteriors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1019,7 +1069,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-9-answer
+#| label: joint-distributions-and-multivariate-normal-models-10-answer
 #| echo: true
 mvn_4d <- penguins |>
   nest(.by = species) |>
@@ -1066,19 +1116,19 @@ penguins |>
 
 ###
 
-Every single `Adelie` misclassified by naive Bayes is `MALE` (6 large males), and every single misclassified `Chinstrap` is `FEMALE` (5 small females), including one female `Chinstrap` given 0.979 probability of being `Adelie` that the correlated model flips to `Chinstrap` (0.523). *Sexual dimorphism* within each species makes males larger across all four measurements simultaneously, which fools an independence model far more easily than a correlated model.
+Every misclassified `Adelie` is male, and every misclassified `Chinstrap` is female. Males are larger on all four measurements at once, and this *sexual dimorphism* fools an independence model far more easily than a correlated one.
 
-### Exercise 10
+### Exercise 11
 
-To visualize how correlation reshapes the two-dimensional model, build a grid of `Flipper Length (mm)` (from 170 to 235) and `Culmen Length (mm)` (from 30 to 60) for each `species`, evaluate both the independent Gaussian density (`"Independent (Naive Bayes)"`) and the correlated bivariate normal density (`"Correlated (Bivariate Normal)"`), reshape into long format with columns `species`, `Flipper Length (mm)`, `Culmen Length (mm)`, `model`, and `density`, and print the resulting tibble. Render.
+Build a grid of `Flipper Length (mm)` from 170 to 235 and `Culmen Length (mm)` from 30 to 60. For each species, find the density at every point under both the independent and the correlated model, in one long tibble, and print it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-10
+#| label: joint-distributions-and-multivariate-normal-models-11
 #| echo: false
 learnr2::question(
-  "To visualize how correlation reshapes the two-dimensional model, build a grid of Flipper Length (mm) (from 170 to 235) and Culmen Length (mm) (from 30 to 60) for each species, evaluate both the independent Gaussian density (\"Independent (Naive Bayes)\") and the correlated bivariate normal density (\"Correlated (Bivariate Normal)\"), reshape into long format with columns species, Flipper Length (mm), Culmen Length (mm), model, and density, and print the resulting tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Build a grid of Flipper Length (mm) from 170 to 235 and Culmen Length (mm) from 30 to 60. For each species, find the density at every point under both the independent and the correlated model, in one long tibble, and print it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1087,7 +1137,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-10-answer
+#| label: joint-distributions-and-multivariate-normal-models-11-answer
 #| echo: true
 penguins |>
   nest(.by = species) |>
@@ -1122,19 +1172,19 @@ penguins |>
 
 ###
 
-An `80 x 80` coordinate grid across 3 species and 2 models yields `38,400` evaluated density points, giving smooth equal-density contour lines over the entire range of penguin flippers and beaks.
+The tibble holds 38,400 density values, enough to draw smooth contour lines across the full range of flippers and beaks.
 
-### Exercise 11
+### Exercise 12
 
-Plot `Culmen Length (mm)` on the y-axis against `Flipper Length (mm)` on the x-axis as a scatter plot colored by `species`, overlaid with five contour levels from your density grid and faceted into two panels by `model` (`"Independent (Naive Bayes)"` on the left and `"Correlated (Bivariate Normal)"` on the right). Render.
+Make a scatter plot of `Culmen Length (mm)` against `Flipper Length (mm)`, colored by species, with contour lines from your density grid. Give the independent and the correlated model a panel each. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-11
+#| label: joint-distributions-and-multivariate-normal-models-12
 #| echo: false
 learnr2::question(
-  "Plot Culmen Length (mm) on the y-axis against Flipper Length (mm) on the x-axis as a scatter plot colored by species, overlaid with five contour levels from your density grid and faceted into two panels by model (\"Independent (Naive Bayes)\" on the left and \"Correlated (Bivariate Normal)\" on the right). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Make a scatter plot of Culmen Length (mm) against Flipper Length (mm), colored by species, with contour lines from your density grid. Give the independent and the correlated model a panel each. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1145,7 +1195,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-11-answer
+#| label: joint-distributions-and-multivariate-normal-models-12-answer
 #| echo: true
 #| fig-alt: "Two-panel scatter and contour plot of Culmen Length (mm) versus Flipper Length (mm) colored by penguin species. In the Independent (Naive Bayes) panel on the left, ellipses align with the axes, whereas in the Correlated (Bivariate Normal) panel on the right, ellipses tilt upward along each species cloud."
 contour_grid <- penguins |>
@@ -1187,19 +1237,19 @@ ggplot(penguins, aes(x = `Flipper Length (mm)`, y = `Culmen Length (mm)`, color 
 
 ###
 
-The contours of a joint normal distribution always form ellipses. Under independence on the left, those ellipses are forced parallel to the axes and cut across the diagonal data clouds, whereas on the right the positive covariances tilt each species' ellipses upward to match the data.
+The contours of a joint normal distribution are ellipses. Under independence they must line up with the axes, while on the right the covariances tilt each ellipse to match the data.
 
-### Exercise 12
+### Exercise 13
 
-Improve the two-panel scatter and contour plot. Add a minimal theme, readable point and line styling, a title, human-readable axis and legend labels, a subtitle stating the main takeaway, and a caption giving the sample size and source. Render.
+Improve the plot. Add a title, axis and legend labels, a subtitle stating the main takeaway, a caption giving the sample size and source, and a theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-12
+#| label: joint-distributions-and-multivariate-normal-models-13
 #| echo: false
 learnr2::question(
-  "Improve the two-panel scatter and contour plot. Add a minimal theme, readable point and line styling, a title, human-readable axis and legend labels, a subtitle stating the main takeaway, and a caption giving the sample size and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add a title, axis and legend labels, a subtitle stating the main takeaway, a caption giving the sample size and source, and a theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1210,7 +1260,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: joint-distributions-and-multivariate-normal-models-12-answer
+#| label: joint-distributions-and-multivariate-normal-models-13-answer
 #| echo: true
 #| fig-alt: "Polished two-panel scatter and contour plot of Culmen Length (mm) against Flipper Length (mm) by penguin species, comparing Independent (Naive Bayes) on the left with Correlated (Bivariate Normal) on the right. Correlated bivariate normal ellipses tilt upward with each species cloud and overlap less between Chinstrap and Gentoo than axis-aligned naive Bayes ellipses."
 contour_grid <- penguins |>
@@ -1261,15 +1311,38 @@ ggplot(penguins, aes(x = `Flipper Length (mm)`, y = `Culmen Length (mm)`, color 
 
 ###
 
-Because the tilted bivariate normal contours fit each species' diagonal oval more tightly, there is less overlap where `Chinstrap` and `Gentoo` meet around 205–212 mm flippers and where `Adelie` and `Chinstrap` meet around 42–44 mm culmens.
+Because the tilted ellipses fit each species more tightly, they overlap less where `Chinstrap` and `Gentoo` meet, around flippers of 205 to 212 mm.
+
+### Exercise 14
+
+Describe what this graphic shows.
+
+```{r}
+#| label: joint-distributions-and-multivariate-normal-models-14
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows culmen length against flipper length for each penguin, with contours from two models. The correlated model's ellipses tilt with each species and overlap less than the naive Bayes ellipses.
+
+###
+
+Giving each species its own covariance matrix is known in classical statistics as *quadratic discriminant analysis*, available in the **[MASS](https://cran.r-project.org/package=MASS)** package.
 
 ## Summary
 
-This tutorial covered [Chapter 12: Classification](https://allendowney.github.io/ThinkBayes2/chap12.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to classify Antarctic penguin species using Gaussian feature likelihoods, combine multiple measurements in a naive Bayesian classifier, and model correlated features with a bivariate normal distribution.
+This tutorial covered [Chapter 12: Classification](https://allendowney.github.io/ThinkBayes2/chap12.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You classified Antarctic penguins with a naive Bayesian classifier, which assumes the features are independent within each species, and then with a multivariate normal model of their correlations. Accounting for correlation raised four-feature accuracy from 96.8% to 99.1%.
 
-In this tutorial, we implemented a naive Bayesian classifier, which is naive in the sense that it assumes the features it uses for classification are independent within each species. To test that assumption, we also built a classifier that uses a multivariate normal distribution to model the joint distribution of the features and their dependencies. When features are positively correlated, accounting for covariance curbs naive Bayes's overconfidence on unusually large or small birds and improves four-feature accuracy from 96.8% to 99.1%, yet naive Bayes remains simpler to estimate and performs nearly as well when only a few features are used.
-
-For the ecological study behind these measurements and how Bayesian or discriminant classification quantifies physical differences between males and females, read Gorman, Williams, and Fraser's paper, ["Ecological Sexual Dimorphism and Environmental Variability within a Community of Antarctic Penguins (Genus *Pygoscelis*)"](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0090081), and explore the **[palmerpenguins](https://allisonhorst.github.io/palmerpenguins/)** data documentation.
+For the study behind these measurements, read Gorman, Williams, and Fraser's paper, ["Ecological Sexual Dimorphism and Environmental Variability within a Community of Antarctic Penguins (Genus *Pygoscelis*)"](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0090081), and explore the **[palmerpenguins](https://allisonhorst.github.io/palmerpenguins/)** data documentation.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1297,7 +1370,7 @@ https://github.com/your-github-username/classification/blob/main/analysis.qmd
 
 ###
 
-In field biology, scientists rarely need beak calipers just to tell penguin species apart, yet the exact same classifier quantifies sexual dimorphism: across these four traits, a Bayesian classifier distinguishes male from female penguins with about 91% accuracy in Adélie, 93% in Chinstrap, and 95% in Gentoo.
+Field biologists rarely need calipers to tell penguin species apart, but the same classifier can tell males from females. Across these four traits, it does so with about 91% accuracy in Adélie, 93% in Chinstrap, and 95% in Gentoo.
 
 ### Exercise 2
 
@@ -1327,7 +1400,7 @@ https://your-github-username.github.io/classification/
 
 ###
 
-Allowing each class its own covariance matrix in a Gaussian Bayesian classifier is also known in classical statistics as *quadratic discriminant analysis* (implemented in **[MASS](https://cran.r-project.org/package=MASS)**), showing how Bayesian updating with normal likelihoods connects directly to standard machine-learning classifiers.
+Naive Bayes is simpler to estimate than a multivariate normal model, and it performs nearly as well when only a few features are used.
 
 ## Your Answers
 

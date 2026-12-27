@@ -54,7 +54,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 16: Logistic Regression](https://allendowney.github.io/ThinkBayes2/chap16.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to express Bayes's Rule on the log-odds scale, estimate the intercept and slope of a Bayesian logistic regression model on a two-dimensional grid, transform marginal posteriors into probabilities and likelihood ratios, and predict Space Shuttle O-ring failure risk down to 31 degrees Fahrenheit.
+This tutorial covers [Chapter 16: Logistic Regression](https://allendowney.github.io/ThinkBayes2/chap16.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will write Bayes's Rule on the log-odds scale, fit a Bayesian logistic regression on a grid, and predict the risk of Space Shuttle O-ring damage at 31 degrees Fahrenheit. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -92,7 +92,7 @@ analysis_files
 
 ###
 
-Earlier tutorials rewrote Bayes's Theorem in terms of odds, where each piece of evidence multiplies prior odds by a likelihood ratio. Looking at Bayes's Rule on a logarithmic scale shows how evidence accumulates additively across updates and leads directly to logistic regression.
+Earlier tutorials wrote Bayes's Theorem in terms of odds, where each piece of evidence multiplies the prior odds by a likelihood ratio. On a log scale, evidence adds up instead, and that leads directly to logistic regression.
 
 ### Exercise 2
 
@@ -121,7 +121,7 @@ library(broom)
 
 ###
 
-When a binary outcome depends on a continuous variable such as outside temperature, logistic regression models the log odds of the outcome as a straight line $\beta_0 + \beta_1 x$. Estimating the joint posterior of $(\beta_0, \beta_1)$ gives full uncertainty around every predicted probability rather than a single fitted curve.
+When a yes-or-no outcome depends on a continuous variable, such as temperature, logistic regression models the log odds of the outcome as a straight line, $\beta_0 + \beta_1 x$. A Bayesian fit gives a joint posterior for both parameters, not a single curve.
 
 ### Exercise 3
 
@@ -151,19 +151,17 @@ challenger_data.csv
 
 ###
 
-`challenger_data.csv` comes from a 1989 study by Siddhartha R. Dalal, Edward B. Fowlkes, and Bruce Hoadley on Space Shuttle O-ring thermal distress before the January 28, 1986 Challenger accident. Each row records a launch date, the outside temperature in degrees Fahrenheit, and whether field-joint O-rings suffered damage.
+`challenger_data.csv` comes from a 1989 study by Siddhartha R. Dalal, Edward B. Fowlkes, and Bruce Hoadley of O-ring damage before the Challenger accident of January 28, 1986. Each row records a launch date, the outside temperature in degrees Fahrenheit, and whether the O-rings were damaged.
 
 ## Log odds and Bayesian logistic regression
 
-Bayes's Rule multiplies prior odds by a likelihood ratio, so taking natural logarithms turns sequential Bayesian updating into addition. Modeling posterior log odds as a linear function of centered temperature lets us estimate the Space Shuttle O-ring parameters on a two-dimensional grid.
+Bayes's Rule multiplies prior odds by a likelihood ratio, so taking logarithms turns updating into addition. Modeling the log odds as a straight line in temperature gives logistic regression, which we fit on a two-dimensional grid.
 
 ### Exercise 1
 
-On the first day of a graduate computer science class where only 17% of students were female (versus roughly 50% in other classes), the author started with `10` to `1` prior odds of sitting in the right room (`O(H) = 10`) and watched three female students arrive in a row, each multiplying the odds by a likelihood ratio near `1/3`:
+In a graduate computer science class where only 17% of students were female, the author started with prior odds of 10 to 1 of being in the right room. Then three female students arrived, and each one multiplied the odds by a likelihood ratio of about 1/3.
 
-$$O(H \mid F) = O(H)\,\frac{P(F \mid H)}{P(F \mid \neg H)}$$
-
-Start a chunk in `analysis.qmd` that creates a four-row tibble for `"prior"`, `"1 student"`, `"2 students"`, and `"3 students"` with `odds` equal to `10`, `10/3`, `10/9`, and `10/27`, adds `prob = odds / (odds + 1)`, `prob_diff` (step-to-step change in percentage points), `log_odds = log(odds)`, and `log_odds_diff` (step-to-step change in natural log odds), and prints the tibble. Render.
+Start a new chunk with a tibble of the four steps, the prior and after one, two, and three students, with odds of 10, 10/3, 10/9, and 10/27. Show the probability, the log odds, and the change in each from one step to the next, with the change in probability in percentage points. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -171,7 +169,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-1
 #| echo: false
 learnr2::question(
-  "On the first day of a graduate computer science class where only 17% of students were female (versus roughly 50% in other classes), the author started with 10 to 1 prior odds of sitting in the right room (O(H) = 10) and watched three female students arrive in a row, each multiplying the odds by a likelihood ratio near 1/3: O(H | F) = O(H) * P(F | H) / P(F | not H). Start a chunk in analysis.qmd that creates a four-row tibble for \"prior\", \"1 student\", \"2 students\", and \"3 students\" with odds equal to 10, 10/3, 10/9, and 10/27, adds prob = odds / (odds + 1), prob_diff (step-to-step change in percentage points), log_odds = log(odds), and log_odds_diff (step-to-step change in natural log odds), and prints the tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In a graduate computer science class where only 17% of students were female, the author started with prior odds of 10 to 1 of being in the right room. Then three female students arrived, and each one multiplied the odds by a likelihood ratio of about 1/3. Start a new chunk with a tibble of the four steps, the prior and after one, two, and three students, with odds of 10, 10/3, 10/9, and 10/27. Show the probability, the log odds, and the change in each from one step to the next, with the change in probability in percentage points. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -196,11 +194,11 @@ tibble(
 
 ###
 
-Each arrival uses the same `1/3` likelihood ratio, yet probability drops by `14.0`, `24.3`, and `25.6` percentage points so probabilities stay bounded between `0` and `1`. On the *log-odds* scale, positive values mark probabilities above `0.5`, negative values mark probabilities below `0.5`, and every student adds the exact same log likelihood ratio (`log(1/3) = -1.10`).
+The same likelihood ratio changes the probability by a different amount each time, because a probability must stay between 0 and 1. On the log-odds scale, every student adds the same amount, the log of 1/3, which is -1.10.
 
 ### Exercise 2
 
-Taking natural logarithms of Bayes's Rule after $x$ identical observations gives $\log O(H \mid F^x) = \log O(H) + x \log \text{LR}$, motivating the general logistic regression equation $\log O(H \mid x) = \beta_0 + \beta_1 x$. Before fitting that model to `data/challenger_data.csv`, replace the code in the working chunk to read and print every raw text line of `data/challenger_data.csv` so you can inspect its formatting. Render.
+After $x$ identical updates, the log odds are the prior log odds plus $x$ times the log likelihood ratio, a straight line in $x$. That is the logistic regression model. Replace the code so that it prints every raw line of `data/challenger_data.csv`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -208,7 +206,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-2
 #| echo: false
 learnr2::question(
-  "Taking natural logarithms of Bayes's Rule after x identical observations gives log O(H | F^x) = log O(H) + x log LR, motivating the general logistic regression equation log O(H | x) = beta_0 + beta_1 x. Before fitting that model to data/challenger_data.csv, replace the code in the working chunk to read and print every raw text line of data/challenger_data.csv so you can inspect its formatting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "After x identical updates, the log odds are the prior log odds plus x times the log likelihood ratio, a straight line in x. That is the logistic regression model. Replace the code so that it prints every raw line of data/challenger_data.csv. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -224,11 +222,11 @@ readLines("data/challenger_data.csv")
 
 ###
 
-Below the header sit 25 shuttle launches, but line 5 (`6/27/82,80,NA`) comes from a rocket booster lost at sea and line 26 (`1/28/86,31,Challenger Accident`) records the disaster itself as text rather than `0` or `1`. Because of that final string, a CSV reader parses `Damage Incident` as a character column until those two rows are removed.
+Below the header are 25 launches. One has `NA` for damage, from a booster lost at sea, and the last records the Challenger accident as text, which makes the damage column character until both rows are removed.
 
 ### Exercise 3
 
-Replace the code in that chunk to read `data/challenger_data.csv` without column-type messages, rename the columns to `date`, `temp`, and `damage`, keep only rows where `damage` is `"0"` or `"1"`, convert `damage` to integer, add centered temperature `x = temp - round(mean(temp))`, save the cleaned tibble as `shuttle`, and print `shuttle`. Render.
+Replace the code so that it reads `data/challenger_data.csv` into a tibble named `shuttle`, without column-type messages. Name the columns `date`, `temp`, and `damage`, keep only the rows where `damage` is 0 or 1, and make `damage` a whole number. Add `x`, the temperature minus its mean rounded to a whole degree. Print `shuttle`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -236,7 +234,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-3
 #| echo: false
 learnr2::question(
-  "Replace the code in that chunk to read data/challenger_data.csv without column-type messages, rename the columns to date, temp, and damage, keep only rows where damage is \"0\" or \"1\", convert damage to integer, add centered temperature x = temp - round(mean(temp)), save the cleaned tibble as shuttle, and print shuttle. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code so that it reads data/challenger_data.csv into a tibble named shuttle, without column-type messages. Name the columns date, temp, and damage, keep only the rows where damage is 0 or 1, and make damage a whole number. Add x, the temperature minus its mean rounded to a whole degree. Print shuttle. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -258,13 +256,15 @@ shuttle <- read_csv("data/challenger_data.csv", show_col_types = FALSE) |>
 shuttle
 ```
 
+The rest of this tutorial uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Cleaning leaves `23` prior shuttle flights with a mean launch temperature of `69.6` degrees Fahrenheit, so subtracting the rounded mean (`70` degrees) sets `x = 0` at `70` degrees. On the evening before the Challenger launch, engineers examined only the `7` flights with O-ring damage, which showed no clear pattern by themselves, and set aside the `16` undamaged launches.
+Cleaning leaves 23 flights, and centering puts `x = 0` at 70 degrees. The night before the launch, engineers looked only at the flights with O-ring damage, which showed no clear pattern, and set aside the undamaged ones.
 
 ### Exercise 4
 
-Delete the line that prints `shuttle` so the data chunk stays silent. Start a new working chunk that splits `shuttle` into launches below `65` degrees Fahrenheit and launches at `65` degrees or warmer, reporting `n_flights`, `n_damage`, and `prop_damage` in each group. Render.
+Delete the line that prints `shuttle`, so the data chunk stays silent. Start a new chunk that splits the launches into those below 65 degrees and those at 65 or warmer. Show the number of launches, the number with damage, and the proportion with damage in each group. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -272,7 +272,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-4
 #| echo: false
 learnr2::question(
-  "Delete the line that prints shuttle so the data chunk stays silent. Start a new working chunk that splits shuttle into launches below 65 degrees Fahrenheit and launches at 65 degrees or warmer, reporting n_flights, n_damage, and prop_damage in each group. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Delete the line that prints shuttle, so the data chunk stays silent. Start a new chunk that splits the launches into those below 65 degrees and those at 65 or warmer. Show the number of launches, the number with damage, and the proportion with damage in each group. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -295,11 +295,11 @@ shuttle |>
 
 ###
 
-When the outside temperature was below `65` degrees, there was always damage to the O-rings (`4` of `4` launches, or `100%`). At `65` degrees or warmer, only `3` of `19` launches (`15.8%`) suffered damage, showing why the `16` clean launches were essential evidence.
+Every launch below 65 degrees had O-ring damage, 4 of 4. At 65 degrees or warmer only 3 of 19 did, which is why the undamaged launches were essential evidence.
 
 ### Exercise 5
 
-Before running a Bayesian update, fit a conventional binomial logistic regression of `damage` on centered temperature `x` ($\log O(\text{Damage} \mid x) = \beta_0 + \beta_1 x$) in the working chunk and print its tidy coefficient summary. Render.
+Fit a conventional logistic regression of `damage` on `x`, and show a tidy table of its coefficients. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -307,7 +307,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-5
 #| echo: false
 learnr2::question(
-  "Before running a Bayesian update, fit a conventional binomial logistic regression of damage on centered temperature x (log O(Damage | x) = beta_0 + beta_1 x) in the working chunk and print its tidy coefficient summary. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Fit a conventional logistic regression of damage on x, and show a tidy table of its coefficients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -324,11 +324,11 @@ glm(damage ~ x, data = shuttle, family = binomial()) |>
 
 ###
 
-Conventional logistic regression produces single point estimates rather than a posterior distribution: `-1.21` (`std.error = 0.595`) for the intercept at `70` degrees and `-0.232` (`std.error = 0.108`) for the slope per degree Fahrenheit. Both estimates are negative, indicating below-even odds of damage at `70` degrees and declining risk as temperature rises.
+Conventional logistic regression gives point estimates, not a posterior distribution: -1.21 for the intercept and -0.232 for the slope. Both are negative, so the odds of damage at 70 degrees are below even, and the risk falls as the temperature rises.
 
 ### Exercise 6
 
-Converting log odds $\ell = \beta_0 + \beta_1 x$ back into a probability uses the inverse-logit transformation $p = \frac{e^\ell}{e^\ell + 1}$, computed directly in R by `plogis()`. Replace the code in the working chunk to extract the fitted intercept and slope from the binomial model, evaluate `log_odds`, `prob_manual = exp(log_odds) / (exp(log_odds) + 1)`, `prob_plogis = plogis(log_odds)`, and `abs_diff` across integer temperatures `temp = 53:82` (`x = temp - 70`), and print the rows for `53`, `65`, `70`, and `81` degrees. Render.
+The inverse-logit function, $p = e^\ell / (e^\ell + 1)$, turns log odds $\ell$ back into a probability. Replace the code to compute the fitted log odds and the probability of damage at every whole temperature from 53 to 82 degrees, both by hand from that formula and with R's built-in function, and the difference between the two. Show the rows for 53, 65, 70, and 81 degrees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -336,7 +336,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-6
 #| echo: false
 learnr2::question(
-  "Converting log odds l = beta_0 + beta_1 x back into a probability uses the inverse-logit transformation p = exp(l) / (exp(l) + 1), computed directly in R by plogis(). Replace the code in the working chunk to extract the fitted intercept and slope from the binomial model, evaluate log_odds, prob_manual = exp(log_odds) / (exp(log_odds) + 1), prob_plogis = plogis(log_odds), and abs_diff across integer temperatures temp = 53:82 (x = temp - 70), and print the rows for 53, 65, 70, and 81 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The inverse-logit function, p = exp(l) / (exp(l) + 1), turns log odds l back into a probability. Replace the code to compute the fitted log odds and the probability of damage at every whole temperature from 53 to 82 degrees, both by hand from that formula and with R's built-in function, and the difference between the two. Show the rows for 53, 65, 70, and 81 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -363,11 +363,11 @@ tibble(temp = 53:82) |>
 
 ###
 
-`prob_manual` and `prob_plogis` match to floating-point precision (`abs_diff` at most `5.55e-17`), dropping smoothly from `93.9%` at the coldest prior flight (`53` degrees) through `48.8%` at `65` degrees and `23.0%` at `70` degrees down to `2.27%` at `81` degrees.
+The two methods agree to floating-point precision. The probability of damage falls smoothly from 93.9% at 53 degrees, the coldest launch, to 2.27% at 81 degrees.
 
 ### Exercise 7
 
-To evaluate likelihoods quickly across thousands of parameter pairs, group launches that share the same centered temperature `x` into `n` launches and `k` damage incidents and use the binomial probability mass function. Replace the code in the working chunk to group `shuttle` by `x` into `n` and `k`, compute the binomial probability of `k` incidents in `n` launches at each `x` assuming `b0 = -1.21` and `b1 = -0.232`, and summarize `n_temps`, `total_launches`, `total_damage`, and `dataset_likelihood` (the product of the temperature-level probabilities). Render.
+To compute likelihoods quickly, group the launches by `x` into the number of launches, `n`, and the number with damage, `k`. Compute the binomial probability of `k` in `n` at each `x`, using an intercept of -1.21 and a slope of -0.232. Show the number of temperatures, the total launches and damage, and the likelihood of the whole dataset. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -375,7 +375,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-7
 #| echo: false
 learnr2::question(
-  "To evaluate likelihoods quickly across thousands of parameter pairs, group launches that share the same centered temperature x into n launches and k damage incidents and use the binomial probability mass function. Replace the code in the working chunk to group shuttle by x into n and k, compute the binomial probability of k incidents in n launches at each x assuming b0 = -1.21 and b1 = -0.232, and summarize n_temps, total_launches, total_damage, and dataset_likelihood (the product of the temperature-level probabilities). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "To compute likelihoods quickly, group the launches by x into the number of launches, n, and the number with damage, k. Compute the binomial probability of k in n at each x, using an intercept of -1.21 and a slope of -0.232. Show the number of temperatures, the total launches and damage, and the likelihood of the whole dataset. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -402,11 +402,11 @@ shuttle |>
 
 ###
 
-Grouping compresses the `23` launches and `7` incidents into `16` distinct temperatures, and multiplying those `16` binomial probabilities gives a dataset likelihood of `0.000465` at `b0 = -1.21` and `b1 = -0.232`.
+Grouping turns 23 launches into 16 distinct temperatures. The likelihood of the whole dataset is the product of those 16 binomial probabilities, 0.000465.
 
 ### Exercise 8
 
-Using the point estimates (`-1.21` and `-0.232`) as a guide for wide uniform bounds, replace the code in the working chunk to build a two-dimensional grid of `101` equally spaced values of `b0` from `-5` to `1` crossed with `101` equally spaced values of `b1` from `-0.8` to `0.1`, add a uniform `prior` column summing to `1`, and print the tibble. Render.
+Use the point estimates as a guide to set wide bounds for a uniform prior. Replace the code with a grid of 101 values of `b0`, from -5 to 1, crossed with 101 values of `b1`, from -0.8 to 0.1, with a uniform prior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -414,7 +414,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-8
 #| echo: false
 learnr2::question(
-  "Using the point estimates (-1.21 and -0.232) as a guide for wide uniform bounds, replace the code in the working chunk to build a two-dimensional grid of 101 equally spaced values of b0 from -5 to 1 crossed with 101 equally spaced values of b1 from -0.8 to 0.1, add a uniform prior column summing to 1, and print the tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Use the point estimates as a guide to set wide bounds for a uniform prior. Replace the code with a grid of 101 values of b0, from -5 to 1, crossed with 101 values of b1, from -0.8 to 0.1, with a uniform prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -434,11 +434,11 @@ expand_grid(
 
 ###
 
-Crossing `101` candidate intercepts (spaced by `0.06` log-odds units) with `101` candidate slopes (spaced by `0.009` log-odds units per degree) forms `10,201` parameter pairs, each assigned uniform prior probability `0.0000980`.
+The grid holds 10,201 pairs, each with the same prior probability. Intercepts are 0.06 apart, and slopes are 0.009 apart.
 
 ### Exercise 9
 
-Now update that `101 x 101` grid with the grouped shuttle counts and save the result as `joint_post` for reuse across both sections. Edit the chunk to group `shuttle` by `x` into `n` and `k`, compute the binomial product `likelihood` for every `(b0, b1)` pair, normalize `unnorm = prior * likelihood` into `posterior`, store the `10,201`-row tibble as `joint_post`, and print the single row with the highest posterior probability. Render.
+Update the grid with the grouped launch counts, and save the posterior, 10,201 rows, as `joint_post`. Print the single row with the highest posterior probability. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -446,7 +446,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: log-odds-and-bayesian-logistic-regression-9
 #| echo: false
 learnr2::question(
-  "Now update that 101 x 101 grid with the grouped shuttle counts and save the result as joint_post for reuse across both sections. Edit the chunk to group shuttle by x into n and k, compute the binomial product likelihood for every (b0, b1) pair, normalize unnorm = prior * likelihood into posterior, store the 10,201-row tibble as joint_post, and print the single row with the highest posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Update the grid with the grouped launch counts, and save the posterior, 10,201 rows, as joint_post. Print the single row with the highest posterior probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -477,13 +477,15 @@ joint_post |>
   slice_max(posterior, n = 1)
 ```
 
+The rest of this tutorial uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Because the prior is uniform, the maximum *a posteriori* grid pair (`b0 = -1.22`, `b1 = -0.233`, `posterior = 0.00130`) has the same `0.000465` likelihood and matches the classical maximum likelihood estimates (`-1.21` and `-0.232`) within the precision of our grid.
+Because the prior is uniform, the most likely pair, an intercept of -1.22 and a slope of -0.233, matches the classical estimates within the precision of the grid.
 
 ### Exercise 10
 
-Delete the lines that print the top row so the `joint_post` chunk stays silent. Start a new working chunk that draws a contour plot of `posterior` from `joint_post` with `b0` on the x-axis and `b1` on the y-axis. Render.
+Delete the lines that print the top row, so the `joint_post` chunk stays silent. Start a new chunk with a contour plot of the posterior, with `b0` on the x-axis and `b1` on the y-axis. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -491,7 +493,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: log-odds-and-bayesian-logistic-regression-10
 #| echo: false
 learnr2::question(
-  "Delete the lines that print the top row so the joint_post chunk stays silent. Start a new working chunk that draws a contour plot of posterior from joint_post with b0 on the x-axis and b1 on the y-axis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Delete the lines that print the top row, so the joint_post chunk stays silent. Start a new chunk with a contour plot of the posterior, with b0 on the x-axis and b1 on the y-axis. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -512,11 +514,11 @@ joint_post |>
 
 ###
 
-The ovals tilt mildly along a diagonal (posterior correlation `0.40`), showing modest correlation between intercept and slope. Subtracting the `70`-degree mean launch temperature kept this posterior compact, whereas shifting the offset even to `60` degrees stretches the contours into a steep diagonal ridge (correlation `-0.86`) that is much harder to cover efficiently with a rectangular grid.
+The ovals tilt only a little, a posterior correlation of 0.40 between intercept and slope. Centering the temperature at 70 degrees keeps the posterior compact, which makes it easy to cover with a rectangular grid.
 
 ### Exercise 11
 
-Improve the joint posterior plot. Add a filled probability surface behind subtle white contour lines and a dashed horizontal reference line at zero slope, format the fill colorbar as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the peak parameter values, and a caption naming the 23 flights and source. Render.
+Improve the plot. Fill in the probability surface behind faint white contour lines, add a dashed line at a slope of zero, and show the fill legend as percentages. Add a title, a subtitle with the peak values, a caption naming the 23 flights and the source, readable labels, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -524,7 +526,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: log-odds-and-bayesian-logistic-regression-11
 #| echo: false
 learnr2::question(
-  "Improve the joint posterior plot. Add a filled probability surface behind subtle white contour lines and a dashed horizontal reference line at zero slope, format the fill colorbar as percentages, apply a minimal theme, and add a Title Case title, human-readable axis and legend labels, a subtitle stating the peak parameter values, and a caption naming the 23 flights and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Fill in the probability surface behind faint white contour lines, add a dashed line at a slope of zero, and show the fill legend as percentages. Add a title, a subtitle with the peak values, a caption naming the 23 flights and the source, readable labels, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -557,9 +559,34 @@ joint_post |>
 
 ###
 
-Nearly all posterior mass concentrates between `b0 = -3.0` and `0.0` and between `b1 = -0.60` and `-0.05`, tapering to dark purple well before the grid edges and barely touching the dashed `b1 = 0` line.
+Nearly all of the posterior lies below the dashed line at zero slope, and it fades well before the edges of the grid.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: log-odds-and-bayesian-logistic-regression-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the joint posterior distribution of the intercept and the slope of the O-ring model. The probability peaks at an intercept of -1.22 and a slope of -0.233, and almost all of it lies below a slope of zero.
+
+###
+
+A slope below zero means that the risk of damage falls as the temperature rises.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -570,7 +597,7 @@ Add joint posterior contour plot for shuttle O-rings
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: log-odds-and-bayesian-logistic-regression-12
+#| label: log-odds-and-bayesian-logistic-regression-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add joint posterior contour plot for shuttle O-rings In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -588,15 +615,15 @@ a7c03f4 Initial commit
 
 ###
 
-A joint grid posterior captures every plausible `(b0, b1)` pair simultaneously. Next we will sum across each axis to interpret the marginal distributions and sample from `joint_post` to predict O-ring failure risk at `31` degrees Fahrenheit.
+A joint posterior holds every plausible pair of intercept and slope at once. Adding it up along one axis gives the marginal distribution of the other parameter.
 
 ## Parameter marginals and Challenger predictions
 
-Summing `joint_post` across one axis isolates the marginal distribution of the other parameter, which we can transform from log odds into probabilities and likelihood ratios. Drawing random parameter pairs from `joint_post` then translates parameter uncertainty into a `90%` credible band for O-ring failure probability down to Challenger's `31`-degree launch morning.
+The marginal distributions of the intercept and slope can be turned into probabilities and likelihood ratios. Drawing random pairs from `joint_post` then gives a 90% credible band for the risk of damage down to 31 degrees.
 
 ### Exercise 1
 
-Start a new working chunk for this section. Sum `posterior` in `joint_post` separately by `b0` and by `b1` to obtain the two marginal distributions, and build a two-row summary table reporting each parameter's posterior `mean`, posterior `sd`, and `90%` credible interval (`q05` and `q95` from cumulative posterior probability). Render.
+Start a new chunk. Compute the marginal posteriors of `b0` and of `b1` from `joint_post`, and build a two-row table with each parameter's posterior mean, standard deviation, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -604,7 +631,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-1
 #| echo: false
 learnr2::question(
-  "Start a new working chunk for this section. Sum posterior in joint_post separately by b0 and by b1 to obtain the two marginal distributions, and build a two-row summary table reporting each parameter's posterior mean, posterior sd, and 90% credible interval (q05 and q95 from cumulative posterior probability). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk. Compute the marginal posteriors of b0 and of b1 from joint_post, and build a two-row table with each parameter's posterior mean, standard deviation, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -643,11 +670,11 @@ bind_rows(
 
 ###
 
-Both marginal distributions skew toward more negative values, pulling the posterior means (`-1.38` for `b0` and `-0.290` for `b1`) left of the point estimates (`-1.21` and `-0.232`), with `90%` credible intervals of `[-2.54, -0.38]` and `[-0.521, -0.107]`.
+Both marginals lean toward more negative values, so the posterior means sit to the left of the classical point estimates. The mean slope is -0.290, against a point estimate of -0.232.
 
 ### Exercise 2
 
-Replace the code in the working chunk to summarize three checks on `joint_post`: `p_slope_neg` (the posterior probability that `b1 < 0`), `p_slope_nonneg` (the probability that `b1 >= 0`), and `edge_mass` (the total posterior probability resting on the four outer grid borders `b0 %in% c(-5, 1) | b1 %in% c(-0.8, 0.1)`). Render.
+Replace the code to check `joint_post` three ways: the posterior probability that `b1` is below zero, the probability that it is zero or above, and the total probability on the four edges of the grid. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -655,7 +682,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-2
 #| echo: false
 learnr2::question(
-  "Replace the code in the working chunk to summarize three checks on joint_post: p_slope_neg (the posterior probability that b1 < 0), p_slope_nonneg (the probability that b1 >= 0), and edge_mass (the total posterior probability resting on the four outer grid borders b0 %in% c(-5, 1) | b1 %in% c(-0.8, 0.1)). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code to check joint_post three ways: the posterior probability that b1 is below zero, the probability that it is zero or above, and the total probability on the four edges of the grid. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -676,11 +703,11 @@ joint_post |>
 
 ###
 
-The posterior probability that `b1 < 0` is `0.999` (`99.87%`, versus `0.00133` at or above zero), confirming overwhelming evidence that colder temperatures raise O-ring damage risk. Only `0.000229` (`0.023%`) of posterior probability touches the grid border, illustrating why [Empirical Bayes](https://en.wikipedia.org/wiki/Empirical_Bayes_method) grid placement—using classical estimates only to center wide uniform priors where likelihood is non-negligible—saves computation without double-counting the data.
+The probability that the slope is negative is 0.999, strong evidence that cold raises the risk of damage. Only 0.023% of the posterior touches the edges, so using classical estimates to place a wide grid, an idea related to [Empirical Bayes](https://en.wikipedia.org/wiki/Empirical_Bayes_method), saves computation.
 
 ### Exercise 3
 
-Because `x = 0` when temperature is `70` degrees Fahrenheit, `b0` represents the log odds of O-ring damage at `70` degrees. Replace the code in the working chunk to sum `joint_post` over `b1` into the marginal distribution of `b0`, transform `b0` into `prob_70 = plogis(b0)`, and report the posterior `mean_prob`, `q05`, `q50`, and `q95` of damage probability at `70` degrees. Render.
+Because `x = 0` at 70 degrees, `b0` is the log odds of damage at 70 degrees. Replace the code to turn the marginal posterior of `b0` into a probability of damage at 70 degrees, and show its posterior mean, median, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -688,7 +715,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-3
 #| echo: false
 learnr2::question(
-  "Because x = 0 when temperature is 70 degrees Fahrenheit, b0 represents the log odds of O-ring damage at 70 degrees. Replace the code in the working chunk to sum joint_post over b1 into the marginal distribution of b0, transform b0 into prob_70 = plogis(b0), and report the posterior mean_prob, q05, q50, and q95 of damage probability at 70 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Because x = 0 at 70 degrees, b0 is the log odds of damage at 70 degrees. Replace the code to turn the marginal posterior of b0 into a probability of damage at 70 degrees, and show its posterior mean, median, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -716,11 +743,11 @@ joint_post |>
 
 ###
 
-According to the model, the posterior mean probability of O-ring damage at `70` degrees Fahrenheit is `0.220` (`22.0%`), with median `0.208` and a `90%` credible interval from `0.0731` to `0.406`. That gives the second reason for defining `x = 0` at `70` degrees: the intercept corresponds to failure risk at a typical Florida launch temperature rather than `0` degrees Fahrenheit.
+The posterior mean probability of damage at 70 degrees is 22.0%. Centering at 70 degrees makes the intercept the risk at a typical Florida launch temperature, rather than at 0 degrees.
 
 ### Exercise 4
 
-In the logistic model, the slope $\beta_1$ is the log likelihood ratio per unit increase in $x$, so `exp(b1)` is the likelihood ratio (Bayes factor) for one additional degree Fahrenheit. Replace the code in the working chunk to compute the marginal posterior of `b1`, transform `b1` into `lr = exp(b1)`, and report the posterior `mean_lr`, `q05`, `q50`, and `q95`. Render.
+The slope $\beta_1$ is the log likelihood ratio for each one-degree rise in temperature, so its exponential is the likelihood ratio itself. Replace the code to turn the marginal posterior of `b1` into a likelihood ratio, and show its posterior mean, median, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -728,7 +755,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-4
 #| echo: false
 learnr2::question(
-  "In the logistic model, the slope beta_1 is the log likelihood ratio per unit increase in x, so exp(b1) is the likelihood ratio (Bayes factor) for one additional degree Fahrenheit. Replace the code in the working chunk to compute the marginal posterior of b1, transform b1 into lr = exp(b1), and report the posterior mean_lr, q05, q50, and q95. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The slope beta_1 is the log likelihood ratio for each one-degree rise in temperature, so its exponential is the likelihood ratio itself. Replace the code to turn the marginal posterior of b1 into a likelihood ratio, and show its posterior mean, median, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -756,11 +783,11 @@ joint_post |>
 
 ###
 
-The posterior mean likelihood ratio is `0.754` (median `0.757`, `90%` credible interval `0.594` to `0.899`), meaning each additional degree Fahrenheit provides evidence against O-ring damage with a Bayes factor near three-quarters.
+The posterior mean likelihood ratio is 0.754. Each extra degree of warmth is evidence against O-ring damage, with a Bayes factor of about three-quarters.
 
 ### Exercise 5
 
-In the last two exercises we transformed each marginal distribution first and took the mean second, rather than plugging the posterior mean of `b0` or `b1` into `plogis()` or `exp()`. Replace the code in the working chunk to build a two-row comparison table for `"Damage probability at 70 F"` and `"Likelihood ratio per +1 F"` showing `transform_first`, `transform_mean`, and `diff = transform_first - transform_mean`. Render.
+In the last two exercises we transformed each marginal distribution first and took the mean second. Replace the code with a two-row table that compares that result with plugging the posterior mean of `b0` or `b1` into the transformation, and shows the difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -768,7 +795,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-5
 #| echo: false
 learnr2::question(
-  "In the last two exercises we transformed each marginal distribution first and took the mean second, rather than plugging the posterior mean of b0 or b1 into plogis() or exp(). Replace the code in the working chunk to build a two-row comparison table for \"Damage probability at 70 F\" and \"Likelihood ratio per +1 F\" showing transform_first, transform_mean, and diff = transform_first - transform_mean. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the last two exercises we transformed each marginal distribution first and took the mean second. Replace the code with a two-row table that compares that result with plugging the posterior mean of b0 or b1 into the transformation, and shows the difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -798,11 +825,11 @@ tibble(
 
 ###
 
-Plugging the mean intercept into `plogis()` understates the `70`-degree failure probability by nearly two percentage points (`0.202` vs `0.220`, `diff = 0.0186`), and `exp()` of the mean slope gives `0.748` instead of `0.754`. As a general rule for nonlinear functions, transform the posterior distribution first and compute summary statistics second.
+Plugging in the mean intercept understates the risk at 70 degrees by nearly two percentage points, 0.202 against 0.220. For any nonlinear function, transform the posterior distribution first, and summarize it second.
 
 ### Exercise 6
 
-Often what we care about are predictions rather than parameters, especially the probability of O-ring damage at `31` degrees Fahrenheit when Challenger launched. Replace the code in the working chunk to set `set.seed(1)`, draw `1,000` parameter pairs `(b0, b1)` with replacement from `joint_post` weighted by `posterior`, keep `b0` and `b1`, and print the sampled tibble. Render.
+We often care about predictions more than parameters, especially the risk of damage at 31 degrees, the temperature when Challenger launched. Replace the code to start with `set.seed(1)` and draw 1,000 pairs of `b0` and `b1` from `joint_post`, with replacement and weighted by the posterior. Print them. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -810,7 +837,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-6
 #| echo: false
 learnr2::question(
-  "Often what we care about are predictions rather than parameters, especially the probability of O-ring damage at 31 degrees Fahrenheit when Challenger launched. Replace the code in the working chunk to set set.seed(1), draw 1,000 parameter pairs (b0, b1) with replacement from joint_post weighted by posterior, keep b0 and b1, and print the sampled tibble. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "We often care about predictions more than parameters, especially the risk of damage at 31 degrees, the temperature when Challenger launched. Replace the code to start with set.seed(1) and draw 1,000 pairs of b0 and b1 from joint_post, with replacement and weighted by the posterior. Print them. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -829,11 +856,11 @@ joint_post |>
 
 ###
 
-Sampling `(b0, b1)` rows directly from `joint_post` preserves their joint correlation, with steeper slopes like `b1 = -0.404` naturally paired with lower intercepts like `b0 = -2.48` and flatter slopes like `b1 = -0.098` paired with higher intercepts like `b0 = -0.0200`.
+Drawing whole rows from `joint_post` keeps each intercept paired with its slope, so steeper slopes come with lower intercepts. Each pair defines one plausible logistic curve.
 
 ### Exercise 7
 
-Each of the `1,000` sampled `(b0, b1)` pairs defines a logistic curve `prob = plogis(b0 + b1 * (temp - 70))` across temperatures `31:82` (from Challenger's `31`-degree morning to one degree above the warmest prior flight). Replace the code in the working chunk to set `set.seed(1)`, draw `1,000` posterior pairs, compute `low` (5th percentile), `median` (50th percentile), and `high` (95th percentile) of `prob` at each integer temperature `31:82`, and print the rows for `31`, `60`, `65`, `70`, and `80` degrees. Render.
+Start with `set.seed(1)` and draw 1,000 pairs again. For every whole temperature from 31 to 82 degrees, find the 5th, 50th, and 95th percentiles of the probability of damage across the draws. Show the rows for 31, 60, 65, 70, and 80 degrees. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -841,7 +868,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-7
 #| echo: false
 learnr2::question(
-  "Each of the 1,000 sampled (b0, b1) pairs defines a logistic curve prob = plogis(b0 + b1 * (temp - 70)) across temperatures 31:82 (from Challenger's 31-degree morning to one degree above the warmest prior flight). Replace the code in the working chunk to set set.seed(1), draw 1,000 posterior pairs, compute low (5th percentile), median (50th percentile), and high (95th percentile) of prob at each integer temperature 31:82, and print the rows for 31, 60, 65, 70, and 80 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start with set.seed(1) and draw 1,000 pairs again. For every whole temperature from 31 to 82 degrees, find the 5th, 50th, and 95th percentiles of the probability of damage across the draws. Show the rows for 31, 60, 65, 70, and 80 degrees. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -870,11 +897,11 @@ joint_post |>
 
 ###
 
-At `80` degrees, median damage risk is `1.75%` (`90%` credible interval `0.09%` to `13.4%`), whereas at `60` degrees median risk climbs to `79.9%` with a wide `47.7%` to `97.3%` interval. At `31` degrees, even the 5th percentile is `96.7%` (`0.967`), and the median rounds to `1.000`.
+At 80 degrees the median risk is 1.75%, but at 60 degrees it climbs to 79.9%. At 31 degrees, even the 5th percentile is 96.7%.
 
 ### Exercise 8
 
-To see just how close to `1` that `31`-degree median really is—and how far outside the observed temperatures the prediction reaches—replace the code in the working chunk to set `set.seed(1)`, draw `1,000` posterior pairs, compute `prob_31 = plogis(b0 + b1 * (31 - 70))`, and summarize `mean_prob`, `q05_prob`, `median_no_damage = 1 - median(prob_31)`, `share_above_95 = mean(prob_31 > 0.95)`, and `extrapolation_f = min(shuttle$temp) - 31`. Render.
+Look more closely at 31 degrees. Start with `set.seed(1)` and draw 1,000 pairs. Show the mean and 5th percentile of the probability of damage at 31 degrees, one minus its median, the share of draws above 95%, and how many degrees 31 is below the coldest launch in `shuttle`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -882,7 +909,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: parameter-marginals-and-challenger-predictions-8
 #| echo: false
 learnr2::question(
-  "To see just how close to 1 that 31-degree median really is—and how far outside the observed temperatures the prediction reaches—replace the code in the working chunk to set set.seed(1), draw 1,000 posterior pairs, compute prob_31 = plogis(b0 + b1 * (31 - 70)), and summarize mean_prob, q05_prob, median_no_damage = 1 - median(prob_31), share_above_95 = mean(prob_31 > 0.95), and extrapolation_f = min(shuttle$temp) - 31. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Look more closely at 31 degrees. Start with set.seed(1) and draw 1,000 pairs. Show the mean and 5th percentile of the probability of damage at 31 degrees, one minus its median, the share of draws above 95%, and how many degrees 31 is below the coldest launch in shuttle. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -908,19 +935,44 @@ joint_post |>
 
 ###
 
-`median_no_damage` is `0.000102` (meaning the median predicted probability of damage is `99.99%`), and `95.7%` of posterior draws exceed a `95%` failure risk. Still, `31` degrees sits `22` degrees below the coldest prior launch (`53` degrees), and extrapolating that far carries structural uncertainty beyond the `90%` credible interval because reality has no obligation to follow a constant log-odds slope outside the observed range.
+The median probability of damage at 31 degrees is 99.99%. But 31 degrees is 22 degrees colder than any earlier launch, and nothing guarantees that the straight line in log odds holds that far outside the data.
 
 ### Exercise 9
 
-Compare the classical binomial model's point predictions against our Bayesian credible intervals across the five benchmark temperatures. Replace the code in the working chunk to set `set.seed(1)`, compute `bayes_median`, `bayes_low`, `bayes_high`, and `ci_width = bayes_high - bayes_low` from `1,000` posterior draws at `temp = c(31, 60, 65, 70, 80)`, alongside `glm_point` from the classical binomial fit. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the problem with predicting damage at 31 degrees?
 
 ```{r}
 #| label: parameter-marginals-and-challenger-predictions-9
 #| echo: false
 learnr2::question(
-  "Compare the classical binomial model's point predictions against our Bayesian credible intervals across the five benchmark temperatures. Replace the code in the working chunk to set set.seed(1), compute bayes_median, bayes_low, bayes_high, and ci_width = bayes_high - bayes_low from 1,000 posterior draws at temp = c(31, 60, 65, 70, 80), alongside glm_point from the classical binomial fit. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the problem with predicting damage at 31 degrees?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+31 degrees is 22 degrees colder than any earlier launch, so the prediction reaches far outside the data. The model assumes that the straight line in log odds continues, and nothing guarantees that it does.
+
+###
+
+Predicting outside the range of the data is called extrapolation. Its real uncertainty is larger than any credible interval from the model shows.
+
+### Exercise 10
+
+Compare the classical model's predictions with our Bayesian ones at 31, 60, 65, 70, and 80 degrees. Start with `set.seed(1)` and draw 1,000 pairs. At each temperature, show the classical prediction, the Bayesian median and 90% credible interval, and the interval's width. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: parameter-marginals-and-challenger-predictions-10
+#| echo: false
+learnr2::question(
+  "Compare the classical model's predictions with our Bayesian ones at 31, 60, 65, 70, and 80 degrees. Start with set.seed(1) and draw 1,000 pairs. At each temperature, show the classical prediction, the Bayesian median and 90% credible interval, and the interval's width. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -929,7 +981,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: parameter-marginals-and-challenger-predictions-9-answer
+#| label: parameter-marginals-and-challenger-predictions-10-answer
 #| echo: true
 fit_glm <- glm(damage ~ x, data = shuttle, family = binomial())
 
@@ -955,19 +1007,19 @@ joint_post |>
 
 ###
 
-`glm_point` tracks `bayes_median` closely across all five temperatures, but a bare point estimate hides `ci_width` spanning roughly `50` percentage points (`0.496` at `60` degrees and `0.508` at `65` degrees) where sample size is thin, before narrowing to `0.0332` near the upper boundary at `31` degrees.
+The classical predictions track the Bayesian medians closely. But a single number hides the uncertainty: at 60 and 65 degrees, the 90% credible interval is about 50 percentage points wide.
 
-### Exercise 10
+### Exercise 11
 
-Replace the table in the working chunk with a plot (`set.seed(1)`, `1,000` posterior draws) showing the `90%` credible band (`low` to `high` as a translucent shaded ribbon) and the `median` predicted probability curve across integer temperatures `31:82`, overlaid with points for the `23` observed launches in `shuttle`. Render.
+Replace the table with a plot. Start with `set.seed(1)` and draw 1,000 pairs. Show the median probability of damage from 31 to 82 degrees as a line, with its 90% credible band as a shaded ribbon, and add a point for each of the 23 launches in `shuttle`. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: parameter-marginals-and-challenger-predictions-10
+#| label: parameter-marginals-and-challenger-predictions-11
 #| echo: false
 learnr2::question(
-  "Replace the table in the working chunk with a plot (set.seed(1), 1,000 posterior draws) showing the 90% credible band (low to high as a translucent shaded ribbon) and the median predicted probability curve across integer temperatures 31:82, overlaid with points for the 23 observed launches in shuttle. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot. Start with set.seed(1) and draw 1,000 pairs. Show the median probability of damage from 31 to 82 degrees as a line, with its 90% credible band as a shaded ribbon, and add a point for each of the 23 launches in shuttle. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -978,7 +1030,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: parameter-marginals-and-challenger-predictions-10-answer
+#| label: parameter-marginals-and-challenger-predictions-11-answer
 #| echo: true
 #| fig-alt: "Line and ribbon plot of predicted Space Shuttle O-ring damage probability from 31 to 82 degrees F with 23 observed 0/1 flight points between 53 and 81 degrees. The median S-curve rises steeply below 70 degrees to nearly 1.0 below 45 degrees, surrounded by a 90% credible band widest around 60 to 65 degrees."
 set.seed(1)
@@ -1002,19 +1054,19 @@ joint_post |>
 
 ###
 
-Placing all `23` prior flights on the same axes as the `31`-to-`82` prediction curve reveals both lessons at once: every flight below `65` degrees sits at `damage = 1`, and the `31`-degree launch temperature lies far to the left of all observed points.
+Every launch below 65 degrees had damage, and 31 degrees lies far to the left of every observed launch.
 
-### Exercise 11
+### Exercise 12
 
-Improve the posterior predictive plot (`set.seed(1)`, `1,000` draws). Add a dashed vertical reference line at `31` degrees for the Challenger launch morning, format the x-axis with `"°F"` tick labels and the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating the `> 99.9%` median risk and `96.7%` to `100%` credible band at `31` degrees, and a caption naming the 23 prior flights and data source. Render.
+Improve the plot, with the same seed and draws. Add a dashed vertical line at 31 degrees, label the x-axis in °F and the y-axis as percentages, and add a title, a subtitle with the median risk and credible band at 31 degrees, a caption naming the 23 flights and the source, axis labels, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: parameter-marginals-and-challenger-predictions-11
+#| label: parameter-marginals-and-challenger-predictions-12
 #| echo: false
 learnr2::question(
-  "Improve the posterior predictive plot (set.seed(1), 1,000 draws). Add a dashed vertical reference line at 31 degrees for the Challenger launch morning, format the x-axis with \"°F\" tick labels and the y-axis as percentages, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle stating the > 99.9% median risk and 96.7% to 100% credible band at 31 degrees, and a caption naming the 23 prior flights and data source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot, with the same seed and draws. Add a dashed vertical line at 31 degrees, label the x-axis in °F and the y-axis as percentages, and add a title, a subtitle with the median risk and credible band at 31 degrees, a caption naming the 23 flights and the source, axis labels, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1025,7 +1077,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: parameter-marginals-and-challenger-predictions-11-answer
+#| label: parameter-marginals-and-challenger-predictions-12-answer
 #| echo: true
 #| fig-alt: "Polished posterior predictive curve and 90% credible band of Space Shuttle O-ring damage probability from 31°F to 82°F, formatted as percentages, with 23 observed pre-Challenger flights and a dashed vertical line at 31°F. Median predicted damage risk falls near 2% at 80°F but exceeds 99.9% (90% credible band 96.7% to 100%) at the 31°F Challenger launch temperature."
 set.seed(1)
@@ -1060,15 +1112,38 @@ joint_post |>
 
 ###
 
-Had decision-makers modeled all `23` prior launches instead of inspecting only the `7` damaged flights, they would have seen that O-ring damage at `31` degrees was nearly certain under a logistic trend, well warranting a launch postponement.
+Had decision-makers modeled all 23 earlier launches instead of only the 7 with damage, they would have seen that damage at 31 degrees was nearly certain under a logistic trend.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: parameter-marginals-and-challenger-predictions-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the predicted probability of O-ring damage at each temperature, with a 90% credible band and the 23 earlier launches as points. The risk is near 2% at 80 degrees but rises steeply as it gets colder, and at 31 degrees the median risk exceeds 99.9%.
+
+###
+
+The band is widest around 60 to 65 degrees, where the data are thin and the launches had mixed outcomes.
 
 ## Summary
 
-This tutorial covered [Chapter 16: Logistic Regression](https://allendowney.github.io/ThinkBayes2/chap16.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to express Bayes's Rule on the log-odds scale, estimate the intercept and slope of a Bayesian logistic regression model on a two-dimensional grid, transform marginal posteriors into probabilities and likelihood ratios, and predict Space Shuttle O-ring failure risk down to 31 degrees Fahrenheit.
+This tutorial covered [Chapter 16: Logistic Regression](https://allendowney.github.io/ThinkBayes2/chap16.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You wrote Bayes's Rule on the log-odds scale, where an update adds the log likelihood ratio to the prior log odds, and used that form to fit a logistic regression and predict O-ring damage.
 
-So far we have seen three ways to represent degrees of confidence in a hypothesis: probability, odds, and log odds. When we write Bayes's Rule in terms of log odds, a Bayesian update is the sum of the prior log odds and the log likelihood ratio, making Bayesian statistics the arithmetic of hypotheses and evidence. This form of Bayes's Theorem is also the foundation of logistic regression, which we used to infer parameters and make predictions for Space Shuttle O-ring damage while warning against the hazards of extrapolating a model far beyond the data.
-
-For the full statistical investigation of the pre-Challenger launch record, read Dalal, Fowlkes, and Hoadley's 1989 article, ["Risk Analysis of the Space Shuttle: Pre-Challenger Prediction of Failure"](https://doi.org/10.1080/01621459.1989.10478858). For the engineering history and testimony surrounding the January 28, 1986 launch decision, see NASA's [Report of the Presidential Commission on the Space Shuttle Challenger Accident](https://history.nasa.gov/rogersrep/genindex.htm).
+For the full analysis of the pre-Challenger launches, read Dalal, Fowlkes, and Hoadley's 1989 article, ["Risk Analysis of the Space Shuttle: Pre-Challenger Prediction of Failure"](https://doi.org/10.1080/01621459.1989.10478858). For the history of the launch decision, see NASA's [Report of the Presidential Commission on the Space Shuttle Challenger Accident](https://history.nasa.gov/rogersrep/genindex.htm).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1096,7 +1171,7 @@ https://github.com/your-github-username/logistic-regression/blob/main/analysis.q
 
 ###
 
-Conditioning only on positive cases—the `7` damaged flights—discarded the `16` undamaged warm-weather flights that defined the denominator of failure risk. Including both outcomes is essential whenever estimating how a predictor shifts probability.
+Looking only at the 7 damaged flights threw away the 16 undamaged ones, which are what show how the risk changes with temperature. To estimate how a predictor shifts a probability, include both outcomes.
 
 ### Exercise 2
 
@@ -1126,7 +1201,7 @@ https://your-github-username.github.io/logistic-regression/
 
 ###
 
-In the next tutorial, we move from binary outcomes on a log-odds scale to Bayesian linear regression with continuous outcomes and unknown residual standard deviation.
+Probability, odds, and log odds are three ways to express confidence in a hypothesis. On the log-odds scale, a Bayesian update is just addition.
 
 ## Your Answers
 

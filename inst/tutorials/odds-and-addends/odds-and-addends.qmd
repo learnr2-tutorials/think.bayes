@@ -28,7 +28,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 6: Odds and Addends](https://allendowney.github.io/ThinkBayes2/chap06.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to update prior odds with Bayes factors and sequential log-odds weights of evidence, compute exact distributions of discrete sums, and solve forward and inverse Bayesian problems on a double-blind gluten challenge. The book's code is in Python. These tutorials do the same analyses in R.
+This tutorial covers [Chapter 6: Odds and Addends](https://allendowney.github.io/ThinkBayes2/chap06.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn to update odds with Bayes factors, to compute the exact distribution of a sum, and to solve forward and inverse problems on a double-blind gluten challenge. The book's code is in Python. These tutorials do the same analyses in R. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -66,7 +66,7 @@ analysis_files
 
 ###
 
-One way to represent a probability is with a number between `0` and `1`, and another way is with *odds*. Expressing Bayes's Theorem in odds form makes it possible to do Bayesian updates on paper or in your head and clarifies how to measure the strength of evidence.
+One way to represent a probability is with a number between 0 and 1, and another is with *odds*. Bayes's Theorem in odds form lets us do Bayesian updates in our heads, and shows how to measure the strength of evidence.
 
 ### Exercise 2
 
@@ -93,15 +93,15 @@ library(tidyverse)
 
 ###
 
-The *odds in favor* of an event are the ratio of the probability that it will occur to the probability that it will not, $p / (1 - p)$. When a team has a 75% chance of winning, the odds in its favor are three to one ($3:1$), because winning is three times as likely as losing.
+The *odds in favor* of an event are the probability that it happens divided by the probability that it does not. A team with a 75% chance of winning has odds of three to one, because winning is three times as likely as losing.
 
 ## Odds and evidence
 
-Probabilities and odds carry the exact same information, so given either one you can compute the other. When comparing two competing hypotheses $A$ and $B$, rewriting Bayes's Theorem in odds form cancels the normalizing constant $P(D)$ and isolates the likelihood ratio.
+Probabilities and odds carry the same information. Writing Bayes's Theorem in odds form, for two competing hypotheses, cancels the normalizing constant and leaves the likelihood ratio.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that builds a tibble for `prob = c(0.10, 0.25, 0.50, 0.75, 0.90)` and computes `odds_favor` (`prob / (1 - prob)`) and `odds_against` (`(1 - prob) / prob`), rounding both odds columns to 3 decimal places. Render.
+Start a new chunk with a table of the odds in favor and the odds against for probabilities of 0.10, 0.25, 0.50, 0.75, and 0.90. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -109,7 +109,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: odds-and-evidence-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that builds a tibble for prob = c(0.10, 0.25, 0.50, 0.75, 0.90) and computes odds_favor (prob / (1 - prob)) and odds_against ((1 - prob) / prob), rounding both odds columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk with a table of the odds in favor and the odds against for probabilities of 0.10, 0.25, 0.50, 0.75, and 0.90. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -129,11 +129,11 @@ tibble(prob = c(0.10, 0.25, 0.50, 0.75, 0.90)) |>
 
 ###
 
-When probabilities are low, it is more common to report the odds against rather than the odds in favor. For a horse with a 10% chance of winning (`prob = 0.10`), the odds in favor are `0.111` ($1:9$), whereas bookmakers report the odds against as `9` ($9:1$).
+When probabilities are low, it is more common to report the odds against. For a horse with a 10% chance of winning, the odds in favor are 0.111, but bookmakers say 9 to 1 against.
 
 ### Exercise 2
 
-Given decimal odds $o$ in favor of an event, the probability is $o / (o + 1)$, or equivalently $\text{yes} / (\text{yes} + \text{no})$ when odds are written as a ratio $\text{yes}:\text{no}$. Replace the code in that chunk with a tibble for `yes = c(1, 1, 3, 3, 9)` and `no = c(9, 1, 2, 1, 1)` that computes `odds` (`yes / no`), `prob_from_odds` (`odds / (odds + 1)`), and `prob_from_counts` (`yes / (yes + no)`), rounding `odds` to 3 decimal places. Render.
+Odds can also be written as a ratio, yes to no. Replace the code in that chunk with a table for the ratios 1:9, 1:1, 3:2, 3:1, and 9:1 that turns each into decimal odds, and into a probability both from those odds and from the two counts. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -141,7 +141,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: odds-and-evidence-2
 #| echo: false
 learnr2::question(
-  "Given decimal odds o in favor of an event, the probability is o / (o + 1), or equivalently yes / (yes + no) when odds are written as a ratio yes:no. Replace the code in that chunk with a tibble for yes = c(1, 1, 3, 3, 9) and no = c(9, 1, 2, 1, 1) that computes odds (yes / no), prob_from_odds (odds / (odds + 1)), and prob_from_counts (yes / (yes + no)), rounding odds to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Odds can also be written as a ratio, yes to no. Replace the code in that chunk with a table for the ratios 1:9, 1:1, 3:2, 3:1, and 9:1 that turns each into decimal odds, and into a probability both from those odds and from the two counts. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -166,15 +166,11 @@ tibble(
 
 ###
 
-Both formulas agree on every row: odds of `1.500` ($3:2$) correspond to probability `0.60` ($3/5$), and even odds of `1.000` ($1:1$) correspond to `0.50`. While probabilities are constrained between `0` and `1`, odds run from `0` to $+\infty$.
+Both ways agree on every row, so odds of 3:2 give a probability of 3/5, or 0.60. Probabilities run from 0 to 1, but odds run from 0 to infinity.
 
 ### Exercise 3
 
-Writing $\mathrm{odds}(A)$ for the odds in favor of $A$ over its complement $B$, Bayes's Theorem in odds form — called *Bayes's Rule* — is:
-
-$$\mathrm{odds}(A \mid D) = \mathrm{odds}(A)\,\frac{P(D \mid A)}{P(D \mid B)}$$
-
-In the Cookie Problem, Bowl 1 holds 30 vanilla and 10 chocolate cookies (`3/4` vanilla, `1/4` chocolate) and Bowl 2 holds 20 of each (`1/2` vanilla, `1/2` chocolate). Replace the code in that chunk with a three-row sequential update tibble for `step = c("Prior", "Draw 1: Vanilla", "Draw 2: Chocolate")` (sampling with replacement from the chosen bowl), setting `lr = c(1, (3 / 4) / (1 / 2), (1 / 4) / (1 / 2))` and computing cumulative `post_odds` and `post_prob` rounded to 3 decimal places. Render.
+In the Cookie Problem, Bowl 1 is 3/4 vanilla and Bowl 2 is half vanilla. Replace the code in that chunk with a table that starts from even odds and updates the odds of Bowl 1 after a vanilla cookie and then a chocolate one, drawn with replacement. Show each posterior probability too. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -182,7 +178,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: odds-and-evidence-3
 #| echo: false
 learnr2::question(
-  "Writing odds(A) for the odds in favor of A over its complement B, Bayes's Theorem in odds form — called Bayes's Rule — is odds(A | D) = odds(A) * P(D | A) / P(D | B). In the Cookie Problem, Bowl 1 holds 30 vanilla and 10 chocolate cookies (3/4 vanilla, 1/4 chocolate) and Bowl 2 holds 20 of each (1/2 vanilla, 1/2 chocolate). Replace the code in that chunk with a three-row sequential update tibble for step = c(\"Prior\", \"Draw 1: Vanilla\", \"Draw 2: Chocolate\") (sampling with replacement from the chosen bowl), setting lr = c(1, (3 / 4) / (1 / 2), (1 / 4) / (1 / 2)) and computing cumulative post_odds and post_prob rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the Cookie Problem, Bowl 1 is 3/4 vanilla and Bowl 2 is half vanilla. Replace the code in that chunk with a table that starts from even odds and updates the odds of Bowl 1 after a vanilla cookie and then a chocolate one, drawn with replacement. Show each posterior probability too. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -205,13 +201,11 @@ tibble(
 
 ###
 
-Bayes's Rule says that the posterior odds equal the prior odds times the likelihood ratio: drawing a vanilla cookie multiplies the prior odds of `1` by `1.5`, raising Bowl 1's probability from `0.500` to `0.600` ($3/5$). Drawing a chocolate cookie next multiplies `1.5` by `0.5` to give `post_odds = 0.75`, pulling Bowl 1's probability down to `0.429` ($3/7$).
+Bayes's Theorem in odds form, *Bayes's Rule*, says that the posterior odds equal the prior odds times the likelihood ratio. A vanilla cookie multiplies even odds by 1.5, and a chocolate one then multiplies by 0.5, leaving Bowl 1 with probability 0.429.
 
 ### Exercise 4
 
-Dividing Bayes's Rule by $\mathrm{odds}(A)$ isolates the *Bayes factor* $\mathrm{BF} = P(D \mid A) / P(D \mid B)$: data favor $A$ when $\mathrm{BF} > 1$, oppose $A$ when $\mathrm{BF} < 1$, and leave the odds unchanged when $\mathrm{BF} = 1$.
-
-In David MacKay's *Oliver's Blood* problem, two people left traces of their own blood at a crime scene: one trace is type O (`60%` of the local population) and one is type AB (`1%`). Suspect Oliver tests as type O. If Oliver left one trace, he accounts for the O sample and one random person must supply AB (`0.01`). If Oliver was not there, two random people can supply O and AB in either order (`2 * 0.60 * 0.01`). Replace the code in that chunk with a one-row tibble computing `like_guilty`, `like_innocent`, `bayes_factor`, and `log_bf` (the natural log of the Bayes factor), rounding the last two columns to 3 decimal places. Render.
+In David MacKay's *Oliver's Blood* problem, two people left blood at a crime scene, one trace type O, found in 60% of people, and one type AB, found in 1%. Oliver is type O. Replace the code in that chunk with the likelihood of this evidence if Oliver left blood and if he did not, their ratio, and its log. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -219,7 +213,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: odds-and-evidence-4
 #| echo: false
 learnr2::question(
-  "Dividing Bayes's Rule by odds(A) isolates the Bayes factor BF = P(D | A) / P(D | B): data favor A when BF > 1, oppose A when BF < 1, and leave the odds unchanged when BF = 1. In David MacKay's Oliver's Blood problem, two people left traces of their own blood at a crime scene: one trace is type O (60% of the local population) and one is type AB (1%). Suspect Oliver tests as type O. If Oliver left one trace, he accounts for the O sample and one random person must supply AB (0.01). If Oliver was not there, two random people can supply O and AB in either order (2 * 0.60 * 0.01). Replace the code in that chunk with a one-row tibble computing like_guilty, like_innocent, bayes_factor, and log_bf (the natural log of the Bayes factor), rounding the last two columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In David MacKay's Oliver's Blood problem, two people left blood at a crime scene, one trace type O, found in 60% of people, and one type AB, found in 1%. Oliver is type O. Replace the code in that chunk with the likelihood of this evidence if Oliver left blood and if he did not, their ratio, and its log. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -242,19 +236,44 @@ tibble(
 
 ###
 
-Because `like_innocent` (`0.012`) exceeds `like_guilty` (`0.010`), the Bayes factor is `0.833` (`log_bf = -0.182`), meaning the blood tests are actually evidence *against* Oliver having left blood at the scene. Data consistent with a hypothesis are not necessarily evidence in favor of it: if Oliver accounts for the common O blood, only one stranger gets a chance to supply the rare `1%` AB blood rather than two.
+The ratio of the likelihoods, 0.833, is the *Bayes factor*. Because it is below 1, the blood is evidence that Oliver was *not* there: if he left the O blood, only one stranger gets the chance to supply the rare AB, rather than two.
 
 ### Exercise 5
 
-How much does a Bayes factor of `5/6` (`0.833`) move your belief? Replace the code in that chunk with a tibble for `prior_prob = c(0.10, 0.50, 0.90)` that converts each to `prior_odds`, multiplies by `0.01 / (2 * 0.60 * 0.01)` to get `post_odds`, converts back to `post_prob`, and computes `prob_change = post_prob - prior_prob`, rounding those four derived columns to 3 decimal places. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is a Bayes factor?
 
 ```{r}
 #| label: odds-and-evidence-5
 #| echo: false
 learnr2::question(
-  "How much does a Bayes factor of 5/6 (0.833) move your belief? Replace the code in that chunk with a tibble for prior_prob = c(0.10, 0.50, 0.90) that converts each to prior_odds, multiplies by 0.01 / (2 * 0.60 * 0.01) to get post_odds, converts back to post_prob, and computes prob_change = post_prob - prior_prob, rounding those four derived columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is a Bayes factor?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A Bayes factor is the ratio of the likelihood of the data under one hypothesis to its likelihood under the other. A value above 1 is evidence for the first hypothesis, and a value below 1, like Oliver's 0.833, is evidence against it.
+
+###
+
+Data that are consistent with a hypothesis are not necessarily evidence in favor of it. Oliver's blood type matches the scene, yet it lowers the odds that he was there.
+
+### Exercise 6
+
+Replace the code in that chunk to apply Oliver's Bayes factor to prior probabilities of 0.10, 0.50, and 0.90. Show the prior and posterior odds, the posterior probability, and the change in probability. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: odds-and-evidence-6
+#| echo: false
+learnr2::question(
+  "Replace the code in that chunk to apply Oliver's Bayes factor to prior probabilities of 0.10, 0.50, and 0.90. Show the prior and posterior odds, the posterior probability, and the change in probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -263,7 +282,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-5-answer
+#| label: odds-and-evidence-6-answer
 #| echo: true
 tibble(prior_prob = c(0.10, 0.50, 0.90)) |>
   mutate(
@@ -277,19 +296,19 @@ tibble(prior_prob = c(0.10, 0.50, 0.90)) |>
 
 ###
 
-The blood evidence is weak across the board, shifting a `0.50` prior down to `0.455` (`-0.045`), a `0.90` prior to `0.882` (`-0.018`), and a `0.10` prior to `0.085` (`-0.015`). Every row multiplies the odds by the same `5/6`, yet probabilities near `0.50` move nearly three times as much as probabilities near `0.10` or `0.90`.
+The blood evidence is weak, moving a 0.50 prior only to 0.455. Every row multiplies the odds by the same 5/6, yet probabilities near 0.50 move almost three times as much as those near 0.10 or 0.90.
 
-### Exercise 6
+### Exercise 7
 
-Why did matching a crime-scene blood type work against Oliver? Suppose two distinct blood traces are found at a scene and a suspect matches one of them with population frequency `pop_freq`, while the second trace has frequency `other_freq`. Replace the code in that chunk with a four-row tibble for `blood_type = c("O", "A", "B", "AB")`, `pop_freq = c(0.60, 0.30, 0.09, 0.01)`, and `other_freq = c(0.01, 0.01, 0.01, 0.60)` that computes `like_guilty` (`other_freq`), `like_innocent` (`2 * pop_freq * other_freq`), `bf`, and `post_prob` starting from even prior odds (`1`), rounding `bf` and `post_prob` to 3 decimal places and dropping `other_freq`. Render.
+Replace the code in that chunk with the same calculation for a suspect who matches type O, A, B, or AB, found in 60%, 30%, 9%, and 1% of people. The other trace is AB (1%) for the first three, and O (60%) for AB. Show each Bayes factor and the posterior probability from even odds. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: odds-and-evidence-6
+#| label: odds-and-evidence-7
 #| echo: false
 learnr2::question(
-  "Why did matching a crime-scene blood type work against Oliver? Suppose two distinct blood traces are found at a scene and a suspect matches one of them with population frequency pop_freq, while the second trace has frequency other_freq. Replace the code in that chunk with a four-row tibble for blood_type = c(\"O\", \"A\", \"B\", \"AB\"), pop_freq = c(0.60, 0.30, 0.09, 0.01), and other_freq = c(0.01, 0.01, 0.01, 0.60) that computes like_guilty (other_freq), like_innocent (2 * pop_freq * other_freq), bf, and post_prob starting from even prior odds (1), rounding bf and post_prob to 3 decimal places and dropping other_freq. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with the same calculation for a suspect who matches type O, A, B, or AB, found in 60%, 30%, 9%, and 1% of people. The other trace is AB (1%) for the first three, and O (60%) for AB. Show each Bayes factor and the posterior probability from even odds. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -298,7 +317,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-6-answer
+#| label: odds-and-evidence-7-answer
 #| echo: true
 tibble(
   blood_type = c("O", "A", "B", "AB"),
@@ -317,23 +336,19 @@ tibble(
 
 ###
 
-Notice that `other_freq` cancels out of `bf = 1 / (2 * pop_freq)`, so the Bayes factor depends only on the suspect's blood frequency! Matching any blood type shared by more than 50% of the population (`pop_freq > 0.50`, like type O at `0.60`) yields `bf < 1`, whereas matching rare type AB (`0.01`) yields `bf = 50` and raises a 50% prior to `0.980`.
+The other trace cancels out, so the Bayes factor is 1 over twice the suspect's blood frequency. Matching a type shared by more than half of people is evidence against the suspect, while matching rare AB gives a Bayes factor of 50.
 
-### Exercise 7
+### Exercise 8
 
-Taking the natural logarithm of Bayes's Rule turns sequential multiplications into addition of *log-odds* and *weights of evidence*:
-
-$$\log \mathrm{odds}(A \mid D) = \log \mathrm{odds}(A) + \log \mathrm{BF}$$
-
-Elvis Presley had a twin brother who died at birth, and in 1935 about `1/3` of twins were identical (`2/3` fraternal). Being the same sex favors identical twins with `bf = 2`, and dying at birth favors identical twins with `bf = 1.25`. Replace the code in that chunk with a sequential log-odds table for `step = c("Prior (1935 twins)", "Same sex (male)", "Died at birth")` and `bf = c(1, 2, 1.25)` that computes `log_bf`, cumulative `log_odds` starting from `log((1 / 3) / (2 / 3))`, `odds`, and `post_prob`, rounding those four columns to 3 decimal places. Render.
+Elvis Presley had a twin brother who died at birth, and in 1935 about 1/3 of twins were identical. Being the same sex is a Bayes factor of 2 for identical twins, and dying at birth is 1.25. Replace the code in that chunk with a table that updates the log odds step by step, with the probability at each step. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: odds-and-evidence-7
+#| label: odds-and-evidence-8
 #| echo: false
 learnr2::question(
-  "Taking the natural logarithm of Bayes's Rule turns sequential multiplications into addition of log-odds and weights of evidence: log odds(A | D) = log odds(A) + log BF. Elvis Presley had a twin brother who died at birth, and in 1935 about 1/3 of twins were identical (2/3 fraternal). Being the same sex favors identical twins with bf = 2, and dying at birth favors identical twins with bf = 1.25. Replace the code in that chunk with a sequential log-odds table for step = c(\"Prior (1935 twins)\", \"Same sex (male)\", \"Died at birth\") and bf = c(1, 2, 1.25) that computes log_bf, cumulative log_odds starting from log((1 / 3) / (2 / 3)), odds, and post_prob, rounding those four columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Elvis Presley had a twin brother who died at birth, and in 1935 about 1/3 of twins were identical. Being the same sex is a Bayes factor of 2 for identical twins, and dying at birth is 1.25. Replace the code in that chunk with a table that updates the log odds step by step, with the probability at each step. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -342,7 +357,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-7-answer
+#| label: odds-and-evidence-8-answer
 #| echo: true
 tibble(
   step = c("Prior (1935 twins)", "Same sex (male)", "Died at birth"),
@@ -359,19 +374,19 @@ tibble(
 
 ###
 
-Elvis starts at `log_odds = -0.693` (`odds = 0.500`, `post_prob = 0.333`), and knowing his twin was also male adds `+0.693` to reach `log_odds = 0.000` (`post_prob = 0.500`). Adding `+0.223` for the birth mortality evidence lifts `log_odds` to `0.223` (`odds = 1.250`), giving a `0.556` ($5/9$) posterior probability that Elvis was an identical twin.
+Taking logs turns Bayes's Rule into addition: the posterior log odds are the prior log odds plus the log of the Bayes factor. Here the probability that Elvis was an identical twin rises from 0.333 to 0.556.
 
-### Exercise 8
+### Exercise 9
 
-Now apply sequential log-odds updating to the Seattle Umbrella interview puzzle from the chapter. Suppose it rains in Seattle `10%` of the time (`prior_prob = 0.10`), and you call independent friends who each tell the truth with probability `2/3` and lie with probability `1/3` (`bf = (2 / 3) / (1 / 3) = 2` for each `"Yes, it is raining"` report). Replace the code in that chunk with a tibble for `yes_reports = 0:6` that computes `cum_bf` (`2^yes_reports`), `log_odds`, `post_odds`, and `post_prob`, rounding `log_odds`, `post_odds`, and `post_prob` to 3 decimal places. Render.
+It rains in Seattle 10% of the time. You call independent friends who each tell the truth with probability 2/3, and each one says it is raining. Replace the code in that chunk with the posterior odds and probability of rain after 0 to 6 such reports. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: odds-and-evidence-8
+#| label: odds-and-evidence-9
 #| echo: false
 learnr2::question(
-  "Now apply sequential log-odds updating to the Seattle Umbrella interview puzzle from the chapter. Suppose it rains in Seattle 10% of the time (prior_prob = 0.10), and you call independent friends who each tell the truth with probability 2/3 and lie with probability 1/3 (bf = (2 / 3) / (1 / 3) = 2 for each \"Yes, it is raining\" report). Replace the code in that chunk with a tibble for yes_reports = 0:6 that computes cum_bf (2^yes_reports), log_odds, post_odds, and post_prob, rounding log_odds, post_odds, and post_prob to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "It rains in Seattle 10% of the time. You call independent friends who each tell the truth with probability 2/3, and each one says it is raining. Replace the code in that chunk with the posterior odds and probability of rain after 0 to 6 such reports. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -380,7 +395,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-8-answer
+#| label: odds-and-evidence-9-answer
 #| echo: true
 tibble(yes_reports = 0:6) |>
   mutate(
@@ -394,19 +409,19 @@ tibble(yes_reports = 0:6) |>
 
 ###
 
-Even after all `3` friends insist it is raining (`cum_bf = 8`), `log_odds` is `-0.118` (`post_odds = 0.889`, or $8:9$), so the posterior probability of rain is only `0.471` (`8/17`)! Because the `10%` base rate starts at `log_odds = -2.197` ($1:9$ against), you need a fourth confirming friend (`cum_bf = 16`, `post_prob = 0.640`) to make rain more likely than not.
+Each report adds the same log Bayes factor, the log of 2. Even after 3 friends say it is raining, the probability of rain is only 0.471, and it takes a fourth to make rain more likely than not.
 
-### Exercise 9
+### Exercise 10
 
-How strongly does witness reliability change that threshold? Expand the Seattle calculation across `reliability = c("60% Reliable (BF = 1.5)", "67% Reliable (BF = 2)", "80% Reliable (BF = 4)")` and `yes_reports = 0:6` (where truth rates `0.60`, `2/3`, and `0.80` give per-report Bayes factors `1.5`, `2`, and `4`), and summarize for each `reliability` level its `step_log_bf` (rounded to 3 decimal places), `prob_at_3` (posterior probability at `3` reports, rounded to 3 decimal places), and `reports_for_50` (minimum `yes_reports` with `post_prob > 0.50`). Render.
+Replace the code in that chunk to compare friends who are 60%, 67%, and 80% reliable, with Bayes factors of 1.5, 2, and 4. For each, show the log Bayes factor, the probability of rain after 3 reports, and the number of reports needed to pass 50%. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: odds-and-evidence-9
+#| label: odds-and-evidence-10
 #| echo: false
 learnr2::question(
-  "How strongly does witness reliability change that threshold? Expand the Seattle calculation across reliability = c(\"60% Reliable (BF = 1.5)\", \"67% Reliable (BF = 2)\", \"80% Reliable (BF = 4)\") and yes_reports = 0:6 (where truth rates 0.60, 2/3, and 0.80 give per-report Bayes factors 1.5, 2, and 4), and summarize for each reliability level its step_log_bf (rounded to 3 decimal places), prob_at_3 (posterior probability at 3 reports, rounded to 3 decimal places), and reports_for_50 (minimum yes_reports with post_prob > 0.50). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk to compare friends who are 60%, 67%, and 80% reliable, with Bayes factors of 1.5, 2, and 4. For each, show the log Bayes factor, the probability of rain after 3 reports, and the number of reports needed to pass 50%. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -415,7 +430,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-9-answer
+#| label: odds-and-evidence-10-answer
 #| echo: true
 expand_grid(
   reliability = c(
@@ -444,19 +459,19 @@ expand_grid(
 
 ###
 
-Raising witness accuracy from `67%` to `80%` doubles the per-report weight of evidence from `0.693` to `1.386` nats, so just `2` reports cross `50%` and `3` reports reach `0.877`. Dropping accuracy to `60%` cuts each step to `0.405` nats (`prob_at_3 = 0.273`), requiring `6` unanimous reports to overcome the `10%` prior.
+Raising reliability from 67% to 80% doubles the log Bayes factor of each report, so just 2 reports pass 50%. At 60% reliability, it takes 6.
 
-### Exercise 10
+### Exercise 11
 
-Replace the summary step in that chunk with a line-and-point plot of `post_prob` on the y-axis against `yes_reports` (`0` to `6`) on the x-axis, colored by `reliability`. Render.
+Replace the summary in that chunk with a plot of the probability of rain against the number of reports, from 0 to 6, with one colored line for each reliability. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: odds-and-evidence-10
+#| label: odds-and-evidence-11
 #| echo: false
 learnr2::question(
-  "Replace the summary step in that chunk with a line-and-point plot of post_prob on the y-axis against yes_reports (0 to 6) on the x-axis, colored by reliability. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the summary in that chunk with a plot of the probability of rain against the number of reports, from 0 to 6, with one colored line for each reliability. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -467,7 +482,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-10-answer
+#| label: odds-and-evidence-11-answer
 #| echo: true
 #| fig-alt: "Line-and-point chart of posterior rain probability from 0 to 6 confirming reports across three witness reliability levels, all starting at 0.10. The 80% reliable curve climbs steepest past 0.50 by 2 reports and near 0.99 by 6 reports, while the 67% curve crosses 0.50 at 4 reports and the 60% curve crosses only at 6 reports."
 expand_grid(
@@ -493,19 +508,19 @@ expand_grid(
 
 ###
 
-Although each report adds a constant step on the log-odds scale, mapping back through the logistic function produces S-shaped probability curves: gains are modest near `0.10`, steepest as each curve crosses `0.50`, and level off again near `1.00`.
+Each report adds a constant step in log odds, which makes S-shaped curves in probability. Gains are smallest near 0.10 and near 1, and largest as each curve crosses 0.50.
 
-### Exercise 11
+### Exercise 12
 
-Improve the plot. Put integer breaks `0:6` on the x-axis, format the y-axis as percentages, add a horizontal dashed reference line at `50%`, drop the legend title, and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding for the chapter's `2/3`-reliable witnesses, and a caption naming the prior and sequential Bayes's Rule model. Render.
+Improve the plot. Put an x-axis break at each report, show the y-axis as percentages, and add a dashed line at 50%. Add a title, axis labels, a subtitle with the main finding for 2/3-reliable friends, and a caption giving the prior and the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: odds-and-evidence-11
+#| label: odds-and-evidence-12
 #| echo: false
 learnr2::question(
-  "Improve the plot. Put integer breaks 0:6 on the x-axis, format the y-axis as percentages, add a horizontal dashed reference line at 50%, drop the legend title, and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding for the chapter's 2/3-reliable witnesses, and a caption naming the prior and sequential Bayes's Rule model. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Put an x-axis break at each report, show the y-axis as percentages, and add a dashed line at 50%. Add a title, axis labels, a subtitle with the main finding for 2/3-reliable friends, and a caption giving the prior and the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -516,7 +531,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: odds-and-evidence-11-answer
+#| label: odds-and-evidence-12-answer
 #| echo: true
 #| fig-alt: "Polished line-and-point chart of posterior rain probability from 0% to 100% against 0 to 6 confirming reports for 60%, 67%, and 80% witness reliability, with a dashed horizontal line at 50%. Starting from a 10% base rate, three 67%-reliable witnesses reach 47.1% just below the 50% line, whereas four reach 64.0%."
 expand_grid(
@@ -554,9 +569,34 @@ expand_grid(
 
 ###
 
-The dashed `50%` line marks `log_odds = 0`, where accumulated evidence exactly balances the `1:9` base rate. Ignoring the prior — a mistake known as *base-rate neglect* — makes three `67%`-reliable witnesses look overwhelming (`8/9 = 88.9%` if starting from `1:1` odds) when the true posterior is `47.1%`.
+Ignoring the prior, a mistake called *base-rate neglect*, makes three 67%-reliable friends look overwhelming, at 88.9%. With the 10% base rate, the true posterior is 47.1%.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: odds-and-evidence-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the probability of rain after 0 to 6 friends say it is raining, for friends who are 60%, 67%, and 80% reliable. All three curves start at 10%, and the subtitle says three 67%-reliable friends reach only 47.1%, so four are needed to top 50%.
+
+###
+
+The dashed 50% line is where the log odds are 0. There, the evidence from the friends exactly balances the 1:9 base rate.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -567,7 +607,7 @@ Add odds and sequential evidence plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: odds-and-evidence-12
+#| label: odds-and-evidence-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add odds and sequential evidence plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -585,15 +625,15 @@ a7c03f4 Initial commit
 
 ###
 
-So far we have updated binary hypotheses whose likelihoods came from simple ratios. Next we will compute exact probability distributions for sums of discrete random variables — *addends* — and use them as the likelihood engine for a clinical study.
+Bayes factors separate what the data say from what we believed beforehand. A factor below 1, like Oliver's 0.833, lowers the odds whatever the prior.
 
 ## Addends and gluten sensitivity
 
-The second half of the chapter computes distributions of sums and other arithmetic combinations of random variables. Starting from known inputs to compute the distribution of an output is a *forward problem*, whereas observing an output and inferring the unknown inputs via Bayes's Theorem is an *inverse problem*.
+The second half of the chapter computes distributions of sums. Going from known inputs to the distribution of an output is a *forward problem*, and going from an observed output back to the inputs is an *inverse problem*.
 
 ### Exercise 1
 
-On a single six-sided die, outcomes `1` through `6` are equally likely (`1/6` each), whereas the sum of two six-sided dice ranges from `2` to `12` with unequal probabilities. Start a new chunk in `analysis.qmd` that enumerates all 36 pairs of two six-sided dice (`d1 = 1:6`, `d2 = 1:6`), counts each `total = d1 + d2`, computes `prob = round(n / sum(n), 3)`, and prints all 11 rows. Render.
+Start a new chunk with the distribution of the sum of two six-sided dice, built from all 36 pairs, showing all 11 totals. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -601,7 +641,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-1
 #| echo: false
 learnr2::question(
-  "On a single six-sided die, outcomes 1 through 6 are equally likely (1/6 each), whereas the sum of two six-sided dice ranges from 2 to 12 with unequal probabilities. Start a new chunk in analysis.qmd that enumerates all 36 pairs of two six-sided dice (d1 = 1:6, d2 = 1:6), counts each total = d1 + d2, computes prob = round(n / sum(n), 3), and prints all 11 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk with the distribution of the sum of two six-sided dice, built from all 36 pairs, showing all 11 totals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -620,11 +660,11 @@ expand_grid(d1 = 1:6, d2 = 1:6) |>
 
 ###
 
-Enumerating every pair of outcomes from **[tidyr](https://tidyr.tidyverse.org/)** and summing their joint probabilities for each total is a discrete *convolution*. The distribution forms a symmetric triangle peaking at `total = 7` (`6` of `36` pairs, or `0.167`) and tapering down to `0.028` (`1/36`) at `2` and `12`.
+Adding up the probabilities of every pair that gives each total is a *convolution*. The result is a symmetric triangle that peaks at 7, with probability 0.167.
 
 ### Exercise 2
 
-What happens as we add a third die? Replace the code in that chunk so that it stacks the exact distributions of `"1 Die"` (`1:6`), `"2 Dice"` (sum of two `1:6` dice), and `"3 Dice"` (sum of three `1:6` dice), and summarizes for each `rolls` group its `min_total`, `max_total`, `mean_total`, `sd_total`, and `peak_prob` (rounding `sd_total` and `peak_prob` to 3 decimal places). Render.
+Replace the code in that chunk to compare the distributions of the totals of 1, 2, and 3 dice: their minimum, maximum, mean, standard deviation, and highest probability. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -632,7 +672,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-2
 #| echo: false
 learnr2::question(
-  "What happens as we add a third die? Replace the code in that chunk so that it stacks the exact distributions of \"1 Die\" (1:6), \"2 Dice\" (sum of two 1:6 dice), and \"3 Dice\" (sum of three 1:6 dice), and summarizes for each rolls group its min_total, max_total, mean_total, sd_total, and peak_prob (rounding sd_total and peak_prob to 3 decimal places). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk to compare the distributions of the totals of 1, 2, and 3 dice: their minimum, maximum, mean, standard deviation, and highest probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -666,11 +706,11 @@ bind_rows(
 
 ###
 
-Each added die shifts `mean_total` up by `3.5` (`3.5`, `7.0`, `10.5`) and scales variance linearly (`1.708 * sqrt(2) = 2.415`, `1.708 * sqrt(3) = 2.958`). Shape-wise, one die is flat, two dice form a triangle, and three dice already form a smooth bell curve peaking at `10` and `11` (`0.125` each), illustrating the Central Limit Theorem.
+Each added die raises the mean by 3.5. One die is flat and two make a triangle, but three already make a bell curve, as the Central Limit Theorem predicts.
 
 ### Exercise 3
 
-Grid enumeration handles differences and conditioning just as cleanly as sums. In the chapter's *Dungeons & Dragons* goblin problem, a goblin's starting hit points equal the sum of two six-sided dice (`2d6`), you have already dealt `3` points of damage without defeating it (ruling out `hp_left <= 0`), and your next short-sword hit deals `1d6` (`1:6`) damage. Replace the code in that chunk so that it conditions the goblin's `hp_left = hp_start - 3` distribution on `hp_left > 0`, crosses it with `sword = 1:6`, and summarizes `surviving_states`, `mean_hp_left`, and `prob_defeat` (`sword >= hp_left`), rounding the last two to 3 decimal places. Render.
+In *Dungeons & Dragons*, a goblin starts with hit points equal to the sum of two dice. You have dealt 3 damage without defeating it, and your next sword hit deals one die of damage. Replace the code in that chunk with the goblin's mean remaining hit points and the chance that your next hit defeats it. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -678,7 +718,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-3
 #| echo: false
 learnr2::question(
-  "Grid enumeration handles differences and conditioning just as cleanly as sums. In the chapter's Dungeons & Dragons goblin problem, a goblin's starting hit points equal the sum of two six-sided dice (2d6), you have already dealt 3 points of damage without defeating it (ruling out hp_left <= 0), and your next short-sword hit deals 1d6 (1:6) damage. Replace the code in that chunk so that it conditions the goblin's hp_left = hp_start - 3 distribution on hp_left > 0, crosses it with sword = 1:6, and summarizes surviving_states, mean_hp_left, and prob_defeat (sword >= hp_left), rounding the last two to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In Dungeons & Dragons, a goblin starts with hit points equal to the sum of two dice. You have dealt 3 damage without defeating it, and your next sword hit deals one die of damage. Replace the code in that chunk with the goblin's mean remaining hit points and the chance that your next hit defeats it. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -704,11 +744,11 @@ expand_grid(g1 = 1:6, g2 = 1:6) |>
 
 ###
 
-Eliminating starting rolls of `2` and `3` (`3` of the `36` pairs) leaves `9` possible `hp_left` values (`1` through `9`) averaging `4.394` hit points after renormalization. Crossing those surviving states with a `1d6` sword roll gives a `0.455` (`5/11`) probability of defeating the goblin on the next strike.
+Ruling out starting totals of 2 and 3 leaves 9 possible values for the remaining hit points. Adding the sword roll gives a 0.455 chance of defeating the goblin.
 
 ### Exercise 4
 
-Now turn an arithmetic distribution around to solve an *inverse problem* from the chapter: a box holds a `6`-sided, an `8`-sided, and a `12`-sided die, and someone picks one at random, rolls it twice, and reports that the *product* of the two rolls is `12`. Replace the code in that chunk so that, for `sides = c(6, 8, 12)`, it enumerates all valid roll pairs `(r1, r2)`, counts `ways_12` where `r1 * r2 == 12`, computes `likelihood`, and normalizes a uniform prior into `posterior`, rounding `likelihood` and `posterior` to 3 decimal places. Render.
+A box holds a 6-sided, an 8-sided, and a 12-sided die. Someone picks one at random, rolls it twice, and reports that the *product* of the rolls is 12. Replace the code in that chunk with the likelihood and posterior of each die. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -716,7 +756,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-4
 #| echo: false
 learnr2::question(
-  "Now turn an arithmetic distribution around to solve an inverse problem from the chapter: a box holds a 6-sided, an 8-sided, and a 12-sided die, and someone picks one at random, rolls it twice, and reports that the product of the two rolls is 12. Replace the code in that chunk so that, for sides = c(6, 8, 12), it enumerates all valid roll pairs (r1, r2), counts ways_12 where r1 * r2 == 12, computes likelihood, and normalizes a uniform prior into posterior, rounding likelihood and posterior to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "A box holds a 6-sided, an 8-sided, and a 12-sided die. Someone picks one at random, rolls it twice, and reports that the product of the rolls is 12. Replace the code in that chunk with the likelihood and posterior of each die. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -745,13 +785,11 @@ expand_grid(sides = c(6, 8, 12), r1 = 1:12, r2 = 1:12) |>
 
 ###
 
-Both the `6`-sided and `8`-sided dice have `4` factor pairs (`2*6`, `3*4`, `4*3`, `6*2`), while the `12`-sided die adds `(1, 12)` and `(12, 1)` for `6` pairs, yet dividing by `sides^2` (`36`, `64`, `144`) favors the smaller dice (`likelihood` of `0.111`, `0.062`, `0.042`). After normalizing, the `6`-sided die leads at `0.516` and the `8`-sided die has posterior probability `0.290` (`9/31`).
+This is an *inverse problem*. The 12-sided die has the most ways to make 12, but it has far more pairs in all, so the 6-sided die leads with a posterior of 0.516.
 
 ### Exercise 5
 
-Now apply this exact forward-then-inverse strategy to the chapter's main case study: a 2015 double-blind crossover trial ([Di Sabatino et al.](https://onlinelibrary.wiley.com/doi/full/10.1111/apt.13372)) testing `35` patients diagnosed with nonceliac gluten sensitivity. In the trial, `12` subjects correctly identified gluten flour, `17` wrongly picked gluten-free flour, and `6` could not distinguish, leading the authors to state that gluten challenge induced symptoms in "just one-third of patients."
-
-Following the chapter's model, assume each truly sensitive subject identifies gluten with probability `0.95` and each insensitive subject guesses gluten by chance with probability `0.40`. Solve the *forward problem* when `10` of the `35` subjects are sensitive (`25` insensitive): enumerate `k_sens = 0:10` and `k_insens = 0:25`, compute exact binomial probabilities with `dbinom()`, sum probabilities for each `total_correct = k_sens + k_insens`, and summarize `mean_correct` (2 decimals), `sd_correct` (2 decimals), `mode_correct`, `mode_prob` (3 decimals), and `prob_at_most_12` (4 decimals). Render.
+In a 2015 double-blind trial ([Di Sabatino et al.](https://onlinelibrary.wiley.com/doi/full/10.1111/apt.13372)), 12 of 35 patients with nonceliac gluten sensitivity correctly identified the gluten flour. Suppose a sensitive patient identifies it with probability 0.95, and an insensitive one by chance with probability 0.40. Replace the code in that chunk with the distribution of correct answers if 10 patients are sensitive, and summarize it, including the chance of 12 or fewer. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -759,7 +797,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-5
 #| echo: false
 learnr2::question(
-  "Now apply this exact forward-then-inverse strategy to the chapter's main case study: a 2015 double-blind crossover trial (Di Sabatino et al.) testing 35 patients diagnosed with nonceliac gluten sensitivity. In the trial, 12 subjects correctly identified gluten flour, 17 wrongly picked gluten-free flour, and 6 could not distinguish, leading the authors to state that gluten challenge induced symptoms in \"just one-third of patients.\" Following the chapter's model, assume each truly sensitive subject identifies gluten with probability 0.95 and each insensitive subject guesses gluten by chance with probability 0.40. Solve the forward problem when 10 of the 35 subjects are sensitive (25 insensitive): enumerate k_sens = 0:10 and k_insens = 0:25, compute exact binomial probabilities with dbinom(), sum probabilities for each total_correct = k_sens + k_insens, and summarize mean_correct (2 decimals), sd_correct (2 decimals), mode_correct, mode_prob (3 decimals), and prob_at_most_12 (4 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In a 2015 double-blind trial (Di Sabatino et al.), 12 of 35 patients with nonceliac gluten sensitivity correctly identified the gluten flour. Suppose a sensitive patient identifies it with probability 0.95, and an insensitive one by chance with probability 0.40. Replace the code in that chunk with the distribution of correct answers if 10 patients are sensitive, and summarize it, including the chance of 12 or fewer. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -787,11 +825,11 @@ expand_grid(k_sens = 0:10, k_insens = 0:25) |>
 
 ###
 
-If `10` subjects are genuinely sensitive, about `9.5` of them identify the gluten flour (`10 * 0.95`) *plus* another `10.0` of the `25` insensitive subjects by chance (`25 * 0.40`), giving `mean_correct = 19.50` (`mode_correct = 19`, `mode_prob = 0.153`). Under `num_sensitive = 10`, observing `12` or fewer correct identifications has probability `0.0021`, ruling out "one-third sensitive" almost immediately!
+The authors concluded that gluten caused symptoms in "just one-third of patients." Yet if 10 of 35 were sensitive, we would expect 19.5 correct answers, and 12 or fewer would have probability only 0.0021.
 
 ### Exercise 6
 
-Compare that forward distribution across the chapter's four benchmark counts `num_sensitive = c(0, 10, 20, 30)`. Replace the code in that chunk so that it computes the distribution of `total_correct` for each of those four `num_sensitive` values and summarizes `mean_correct` (2 decimals), `like_12` (the probability of observing `12` correct, rounded to 4 decimals), and `like_20` (the probability of observing `20` correct, rounded to 4 decimals). Render.
+Replace the code in that chunk to compare 0, 10, 20, and 30 sensitive patients. For each, show the mean number of correct answers and the chances of exactly 12 and of exactly 20. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -799,7 +837,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-6
 #| echo: false
 learnr2::question(
-  "Compare that forward distribution across the chapter's four benchmark counts num_sensitive = c(0, 10, 20, 30). Replace the code in that chunk so that it computes the distribution of total_correct for each of those four num_sensitive values and summarizes mean_correct (2 decimals), like_12 (the probability of observing 12 correct, rounded to 4 decimals), and like_20 (the probability of observing 20 correct, rounded to 4 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk to compare 0, 10, 20, and 30 sensitive patients. For each, show the mean number of correct answers and the chances of exactly 12 and of exactly 20. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -832,11 +870,11 @@ expand_grid(
 
 ###
 
-Even when *zero* patients are sensitive (`num_sensitive = 0`), blind guessing alone averages `14.00` correct identifications (`35 * 0.40`), giving `like_12 = 0.1110` versus `0.0016` at `num_sensitive = 10` and `0` at `20` or `30`. Conversely, `20` correct identifications peaks near `num_sensitive = 10` (`like_20 = 0.1520`).
+Even with *no* sensitive patients, guessing alone averages 14 correct answers. The chance of exactly 12 is 0.1110 with none sensitive, but only 0.0016 with 10.
 
 ### Exercise 7
 
-Now solve the *inverse problem* across every possible count `num_sensitive = 0:35` given the trial's `12` correct identifications. Using a uniform prior (`1 / 36`) over `num_sensitive = 0:35` under `p_sens = 0.95` and `p_guess = 0.40`, compute each hypothesis's `likelihood` of producing `k_sens + k_insens == 12` and normalize into `posterior`. Round `likelihood` to 4 decimals and `posterior` to 3 decimals, and display the first 10 rows (`num_sensitive` from `0` to `9`). Render.
+Now solve the inverse problem. With a uniform prior on 0 to 35 sensitive patients, replace the code in that chunk with the likelihood of 12 correct answers and the posterior for each count. Show the first 10 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -844,7 +882,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-7
 #| echo: false
 learnr2::question(
-  "Now solve the inverse problem across every possible count num_sensitive = 0:35 given the trial's 12 correct identifications. Using a uniform prior (1 / 36) over num_sensitive = 0:35 under p_sens = 0.95 and p_guess = 0.40, compute each hypothesis's likelihood of producing k_sens + k_insens == 12 and normalize into posterior. Round likelihood to 4 decimals and posterior to 3 decimals, and display the first 10 rows (num_sensitive from 0 to 9). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now solve the inverse problem. With a uniform prior on 0 to 35 sensitive patients, replace the code in that chunk with the likelihood of 12 correct answers and the posterior for each count. Show the first 10 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -878,11 +916,11 @@ expand_grid(
 
 ###
 
-With `12` correct identifications, the single most likely conclusion is `num_sensitive = 0` (`posterior = 0.233`), followed closely by `1` (`0.202`), `2` (`0.168`), and `3` (`0.132`). By `num_sensitive = 9`, the posterior probability has already fallen below one percent (`0.008`).
+Given 12 correct answers, the most likely number of sensitive patients is 0, with a posterior of 0.233. By 9 patients, the posterior has fallen below one percent.
 
 ### Exercise 8
 
-Just as the chapter compares the actual outcome (`12` correct) against a hypothetical `20` correct identifications, replace the code in that chunk so that it computes the full posterior over `num_sensitive = 0:35` for `total_correct = c(12, 20)` (under `p_guess = 0.40`) and summarizes for each outcome its `map_sensitive` (most probable count), `map_prob` (3 decimals), `post_mean` (2 decimals), and `upper_95` (smallest `num_sensitive` where cumulative posterior reaches `0.95`). Render.
+Replace the code in that chunk to compare the posteriors after 12 correct answers and after a hypothetical 20. For each, show the most likely count and its probability, the posterior mean, and the count at which the cumulative posterior reaches 95%. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -890,7 +928,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-8
 #| echo: false
 learnr2::question(
-  "Just as the chapter compares the actual outcome (12 correct) against a hypothetical 20 correct identifications, replace the code in that chunk so that it computes the full posterior over num_sensitive = 0:35 for total_correct = c(12, 20) (under p_guess = 0.40) and summarizes for each outcome its map_sensitive (most probable count), map_prob (3 decimals), post_mean (2 decimals), and upper_95 (smallest num_sensitive where cumulative posterior reaches 0.95). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk to compare the posteriors after 12 correct answers and after a hypothetical 20. For each, show the most likely count and its probability, the posterior mean, and the count at which the cumulative posterior reaches 95%. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -930,11 +968,11 @@ expand_grid(
 
 ###
 
-Had `20` of the `35` patients identified gluten flour, the posterior would peak at `map_sensitive = 11` (`map_prob = 0.089`, `post_mean = 10.49`) — genuinely supporting about one-third of patients being sensitive! With `12` correct identifications instead, the posterior mean is `2.37` patients and there is a 95% probability that at most `7` are sensitive.
+Had 20 patients answered correctly, the posterior would peak at 11, supporting about one third being sensitive. With 12 correct, the posterior mean is 2.37, and there is a 95% chance that at most 7 are sensitive.
 
 ### Exercise 9
 
-Downey notes that choosing `p_guess = 0.40` is arbitrary, since each subject had three possible challenge classifications (pick gluten flour, pick gluten-free flour, or report no difference), making pure uniform blind guessing `p_guess = 1 / 3`. Test whether that modeling choice changes the conclusion for the observed `12` correct identifications: compare `guess_model = c("1/3 Blind Guess", "40% Chapter Guess")` across `num_sensitive = 0:35`, summarizing `map_sensitive`, `map_prob` (3 decimals), `post_mean` (2 decimals), `prob_at_least_12` (posterior probability that `num_sensitive >= 12`, 4 decimals), and `upper_95`. Render.
+Downey notes that a guessing rate of 0.40 is arbitrary. Each patient had three choices, which suggests 1/3. Replace the code in that chunk to compare the two guessing rates after 12 correct answers, including the chance that 12 or more patients are sensitive. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -942,7 +980,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-9
 #| echo: false
 learnr2::question(
-  "Downey notes that choosing p_guess = 0.40 is arbitrary, since each subject had three possible challenge classifications (pick gluten flour, pick gluten-free flour, or report no difference), making pure uniform blind guessing p_guess = 1 / 3. Test whether that modeling choice changes the conclusion for the observed 12 correct identifications: compare guess_model = c(\"1/3 Blind Guess\", \"40% Chapter Guess\") across num_sensitive = 0:35, summarizing map_sensitive, map_prob (3 decimals), post_mean (2 decimals), prob_at_least_12 (posterior probability that num_sensitive >= 12, 4 decimals), and upper_95. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Downey notes that a guessing rate of 0.40 is arbitrary. Each patient had three choices, which suggests 1/3. Replace the code in that chunk to compare the two guessing rates after 12 correct answers, including the chance that 12 or more patients are sensitive. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -986,11 +1024,11 @@ expand_grid(
 
 ###
 
-Lowering the blind-guessing rate from `40%` to `1/3` (`33.3%`) nudges `map_sensitive` from `0` (`0.233`) to `1` (`0.153`), `post_mean` from `2.37` to `3.22`, and `upper_95` from `7` to `8`. Under *both* models, the probability that `12` or more subjects are truly sensitive (`prob_at_least_12`) is well under half of one percent (`0.0007` and `0.0022`).
+A guessing rate of 1/3 nudges the posterior mean from 2.37 to 3.22. Under *both* rates, the chance that 12 or more patients are truly sensitive is well under half of one percent.
 
 ### Exercise 10
 
-Combine all three scenarios into one tidy posterior table (`scenario = c("12 Correct (40% Guess)", "12 Correct (1/3 Guess)", "20 Correct (40% Guess)")`, with `obs_correct = c(12, 12, 20)` and `p_guess = c(0.40, 1 / 3, 0.40)`) over `num_sensitive = 0:35`, and summarize each scenario's `total_prob` (`sum(posterior)`), `prob_le_5` (probability of `5` or fewer sensitive subjects, 3 decimals), and `prob_ge_12` (probability of `12` or more sensitive subjects, 4 decimals). Render.
+Replace the code in that chunk with one table of three scenarios: 12 correct with a 0.40 guessing rate, 12 correct with 1/3, and 20 correct with 0.40. For each, check that the posterior sums to 1, and show the chances of 5 or fewer and of 12 or more sensitive patients. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -998,7 +1036,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: addends-and-gluten-sensitivity-10
 #| echo: false
 learnr2::question(
-  "Combine all three scenarios into one tidy posterior table (scenario = c(\"12 Correct (40% Guess)\", \"12 Correct (1/3 Guess)\", \"20 Correct (40% Guess)\"), with obs_correct = c(12, 12, 20) and p_guess = c(0.40, 1 / 3, 0.40)) over num_sensitive = 0:35, and summarize each scenario's total_prob (sum(posterior)), prob_le_5 (probability of 5 or fewer sensitive subjects, 3 decimals), and prob_ge_12 (probability of 12 or more sensitive subjects, 4 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code in that chunk with one table of three scenarios: 12 correct with a 0.40 guessing rate, 12 correct with 1/3, and 20 correct with 0.40. For each, check that the posterior sums to 1, and show the chances of 5 or fewer and of 12 or more sensitive patients. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1042,11 +1080,11 @@ tibble(
 
 ###
 
-Every scenario sums cleanly to `1`, and the contrast is stark: `90.1%` (`40%` guess) and `80.9%` (`1/3` guess) of the posterior mass for `12` correct identifications sits at `5` or fewer sensitive subjects, whereas `20` correct identifications puts `43.3%` of its mass at `12` or more.
+With 12 correct answers and a 0.40 guessing rate, 90.1% of the posterior lies at 5 or fewer sensitive patients. With 20 correct, 43.3% lies at 12 or more.
 
 ### Exercise 11
 
-Replace the summary step at the end of that pipeline with a line-and-point plot of `posterior` on the y-axis against `num_sensitive` (`0` to `35`) on the x-axis, colored by `scenario`. Render.
+Replace the summary in that chunk with a plot of the posterior against the number of sensitive patients, from 0 to 35, with one colored line for each scenario. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1054,7 +1092,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: addends-and-gluten-sensitivity-11
 #| echo: false
 learnr2::question(
-  "Replace the summary step at the end of that pipeline with a line-and-point plot of posterior on the y-axis against num_sensitive (0 to 35) on the x-axis, colored by scenario. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the summary in that chunk with a plot of the posterior against the number of sensitive patients, from 0 to 35, with one colored line for each scenario. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1098,11 +1136,11 @@ tibble(
 
 ###
 
-Both `12`-correct posteriors hug the left boundary and hit virtually zero by `num_sensitive = 12`, showing visually why equating `12` correct responses with `12` sensitive patients mistakes lucky blind guesses for true symptom recurrence.
+Both posteriors for 12 correct answers hug the left edge and vanish by 12. Treating 12 correct answers as 12 sensitive patients mistakes lucky guesses for real symptoms.
 
 ### Exercise 12
 
-Improve the plot. Add a vertical dashed reference line at `12` (the raw count of correct identifications), put x-axis breaks every `5` subjects (`seq(0, 35, by = 5)`), format the y-axis as percentages, drop the legend title, and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a caption naming the `35`-patient trial and model assumptions. Render.
+Improve the plot. Add a dashed line at 12, the raw count of correct answers, put x-axis breaks every 5 patients, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the trial, the model, and the source. Give it a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1110,7 +1148,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: addends-and-gluten-sensitivity-12
 #| echo: false
 learnr2::question(
-  "Improve the plot. Add a vertical dashed reference line at 12 (the raw count of correct identifications), put x-axis breaks every 5 subjects (seq(0, 35, by = 5)), format the y-axis as percentages, drop the legend title, and apply a minimal theme. Add a title, axis labels, a subtitle stating the main finding, and a caption naming the 35-patient trial and model assumptions. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add a dashed line at 12, the raw count of correct answers, put x-axis breaks every 5 patients, and show the y-axis as percentages. Add a title, axis labels, a subtitle with the main finding, and a caption giving the trial, the model, and the source. Give it a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1166,15 +1204,38 @@ tibble(
 
 ###
 
-Accounting for chance guesses reverses the headline interpretation of the `35`-subject trial: `12` correct responses is wholly consistent with zero or a handful of truly sensitive patients (`0` to `7` at 95% credibility under `40%` guessing, or `0` to `8` under `1/3` guessing), because `35` blind guessers would already average `11.7` to `14.0` hits on their own.
+Accounting for chance guesses reverses the trial's headline. Twelve correct answers fit zero or a handful of sensitive patients, because 35 blind guessers would already average 11.7 to 14.0 correct.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: addends-and-gluten-sensitivity-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The plot shows the posterior number of truly gluten-sensitive patients among 35, in three scenarios. Both curves for 12 correct answers peak at 0 or 1 and vanish before the dashed line at 12, while the curve for 20 correct peaks near 11. The subtitle says twelve correct responses point to 0 to 8 sensitive patients, not 12.
+
+###
+
+True responders and lucky guessers both add to the count of correct answers. The distribution of that sum is the likelihood that the inverse problem needs.
 
 ## Summary
 
-This tutorial covered [Chapter 6: Odds and Addends](https://allendowney.github.io/ThinkBayes2/chap06.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to update prior odds with Bayes factors and sequential log-odds weights of evidence, compute exact distributions of discrete sums, and solve forward and inverse Bayesian problems on a double-blind gluten challenge.
+This tutorial covered [Chapter 6: Odds and Addends](https://allendowney.github.io/ThinkBayes2/chap06.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You learned to update odds with Bayes factors, to compute the exact distribution of a sum, and to solve forward and inverse problems on a double-blind gluten challenge.
 
-The first part of the tutorial explored Bayes's Rule, evidence, and how we can quantify the strength of evidence using a likelihood ratio or Bayes factor. The second part computed the distribution of a sum to solve forward and inverse problems, moving from known system parameters to the distribution of the data and then from the observed data back to the posterior distribution of the parameters.
-
-For Oliver's Blood problem and the additive log-odds weight of evidence, read Chapter 3 of David J. C. MacKay's [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/mackay/itila/). For the crossover trial analyzed in the second section, read Di Sabatino et al. (2015), ["Small Amounts of Gluten in Subjects with Suspected Nonceliac Gluten Sensitivity: A Randomized, Double-Blind, Placebo-Controlled, Cross-Over Trial"](https://onlinelibrary.wiley.com/doi/full/10.1111/apt.13372).
+For Oliver's Blood problem, read Chapter 3 of David J. C. MacKay's [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/mackay/itila/). For the gluten trial, read [Di Sabatino et al. (2015)](https://onlinelibrary.wiley.com/doi/full/10.1111/apt.13372).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1202,7 +1263,7 @@ https://github.com/your-github-username/odds-and-addends/blob/main/analysis.qmd
 
 ###
 
-Bayes factors separate what the *data* say from what you believed beforehand: a likelihood ratio below `1`, as in Oliver's `0.833`, always nudges odds downward regardless of the prior, while log-odds turn repeated independent updates into simple addition.
+A forward problem goes from known parameters to the distribution of the data. An inverse problem goes from the observed data back to the distribution of the parameters.
 
 ### Exercise 2
 
@@ -1232,7 +1293,7 @@ https://your-github-username.github.io/odds-and-addends/
 
 ###
 
-Building a forward probability model for the sum of two latent groups — true responders plus lucky guessers — lets Bayes's Theorem separate signal from chance noise whenever raw counts overstate prevalence.
+Log odds make repeated, independent updates simple. Each new piece of evidence adds its own log Bayes factor.
 
 ## Your Answers
 

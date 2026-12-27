@@ -28,7 +28,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 18: Conjugate Priors](https://allendowney.github.io/ThinkBayes2/chap18.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to compute exact posterior distributions with gamma-Poisson, beta-binomial, and Dirichlet-multinomial conjugate updates, compare them against discrete grid approximations, and simulate posterior draws to compare rates and species prevalences. The book's code is in Python. These tutorials do the same analyses in R.
+This tutorial covers [Chapter 18: Conjugate Priors](https://allendowney.github.io/ThinkBayes2/chap18.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn to update gamma, beta, and Dirichlet priors exactly, by adding the data to their parameters. The book's code is in Python. These tutorials do the same analyses in R. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -66,7 +66,7 @@ analysis_files
 
 ###
 
-Grid approximations solve many Bayesian problems clearly, yet as the number of parameters increases, the number of grid points grows exponentially and becomes impractical past three or four parameters. Conjugate priors replace grid multiplication with exact, closed-form parameter updates for several common probability models.
+Grid approximations solve many Bayesian problems, but the number of grid points grows exponentially with the number of parameters. Conjugate priors replace the grid with an exact update of a few parameters.
 
 ### Exercise 2
 
@@ -93,15 +93,15 @@ library(tidyverse)
 
 ###
 
-A prior distribution is *conjugate* to a likelihood function when the two distributions are algebraically coupled so that multiplying the prior by the likelihood yields a posterior from the same distribution family.
+A prior is *conjugate* to a likelihood when the posterior belongs to the same family of distributions as the prior.
 
 ## Gamma and beta conjugate priors
 
-We start by revisiting two problems from earlier chapters: estimating a soccer team's goal-scoring rate $\lambda$ in the World Cup and estimating a spun coin's probability of heads $x$ in the Euro problem. Pairing each likelihood with its conjugate prior reduces the entire Bayesian update to two additions, which we then use to compare online sellers with different numbers of customer reviews.
+We solve two earlier problems again, a soccer team's goal rate and a spun coin's chance of heads, this time with conjugate priors. Then we use the same update to compare online sellers.
 
 ### Exercise 1
 
-In the World Cup problem, goals in a soccer match follow a Poisson process with rate $\lambda$ goals per game, starting from a $\text{Gamma}(\alpha = 1.4, \beta = 1)$ prior. Add a working chunk that builds a 101-point grid of `lam` from `0` to `10`, normalizes the $\text{Gamma}(1.4, 1)$ prior density on that grid, updates it with the Poisson likelihood of scoring `4` goals in one game, and prints a one-row summary of the grid prior mean and grid posterior mean rounded to 2 decimal places. Render.
+In the World Cup problem, a team scores 4 goals in one game. Start a working chunk that updates a Gamma(1.4, 1) prior for the team's goal rate on a grid of 101 values from 0 to 10. Show the prior mean and the posterior mean. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -109,7 +109,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-1
 #| echo: false
 learnr2::question(
-  "In the World Cup problem, goals in a soccer match follow a Poisson process with rate lambda goals per game, starting from a Gamma(alpha = 1.4, beta = 1) prior. Add a working chunk that builds a 101-point grid of lam from 0 to 10, normalizes the Gamma(1.4, 1) prior density on that grid, updates it with the Poisson likelihood of scoring 4 goals in one game, and prints a one-row summary of the grid prior mean and grid posterior mean rounded to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the World Cup problem, a team scores 4 goals in one game. Start a working chunk that updates a Gamma(1.4, 1) prior for the team's goal rate on a grid of 101 values from 0 to 10. Show the prior mean and the posterior mean. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -136,13 +136,11 @@ tibble(lam = seq(0, 10, length.out = 101)) |>
 
 ###
 
-Observing 4 goals in one match pulls the estimated scoring rate up from `1.41` on the discrete prior grid (an approximation to the exact prior mean of `1.40`) to a posterior mean of `2.70` goals per game.
+Observing 4 goals in one game raises the mean goal rate from 1.41 to 2.70 goals per game. The grid version multiplies the prior by the Poisson likelihood at each of its 101 points.
 
 ### Exercise 2
 
-Omitting normalizing constants, the $\text{Gamma}(\alpha, \beta)$ prior density is proportional to $\lambda^{\alpha - 1} e^{-\lambda \beta}$ and the Poisson probability of $k$ goals in $t$ games is proportional to $\lambda^k e^{-\lambda t}$. Multiplying them adds the exponents to give $\lambda^{\alpha + k - 1} e^{-\lambda(\beta + t)}$, an unnormalized $\text{Gamma}(\alpha + k, \beta + t)$ distribution.
-
-Replace the code in the working chunk so that it compares the 101-point grid posterior after `4` goals in `1` game against the normalized $\text{Gamma}(1.4 + 4, 1 + 1)$ density on the same grid, reporting `grid_mean` and `exact_mean` (`5.4 / 2`) rounded to 2 decimal places alongside the unrounded maximum absolute difference `max_diff` between the two grid columns. Render.
+Change the code so that it compares the grid posterior with the exact conjugate posterior, Gamma(5.4, 2), on the same grid. Show both posterior means and the largest difference between the two posteriors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -150,7 +148,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-2
 #| echo: false
 learnr2::question(
-  "Omitting normalizing constants, the Gamma(alpha, beta) prior density is proportional to lambda^(alpha - 1) exp(-lambda * beta) and the Poisson probability of k goals in t games is proportional to lambda^k exp(-lambda * t). Multiplying them adds the exponents to give lambda^(alpha + k - 1) exp(-lambda * (beta + t)), an unnormalized Gamma(alpha + k, beta + t) distribution. Replace the code in the working chunk so that it compares the 101-point grid posterior after 4 goals in 1 game against the normalized Gamma(1.4 + 4, 1 + 1) density on the same grid, reporting grid_mean and exact_mean (5.4 / 2) rounded to 2 decimal places alongside the unrounded maximum absolute difference max_diff between the two grid columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code so that it compares the grid posterior with the exact conjugate posterior, Gamma(5.4, 2), on the same grid. Show both posterior means and the largest difference between the two posteriors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -178,13 +176,11 @@ tibble(lam = seq(0, 10, length.out = 101)) |>
 
 ###
 
-The grid posterior and the normalized $\text{Gamma}(5.4, 2)$ conjugate density agree to floating-point precision (`4.16e-17`), and the update rule clarifies what the parameters measure: $\alpha$ accumulates observed events while $\beta$ accumulates elapsed games.
+The two posteriors differ by at most 4.16e-17, which is rounding error. A gamma prior times a Poisson likelihood is another gamma: $\alpha$ gains the number of goals and $\beta$ the number of games.
 
 ### Exercise 3
 
-The gamma distribution is also conjugate to the exponential waiting-time density $\lambda e^{-\lambda t}$: observing the next goal after elapsed time $t$ (measured in 90-minute games) adds `1` event to $\alpha$ and $t$ games to $\beta$.
-
-In the chapter's Germany-versus-Brazil World Cup example, the first goal arrived after 11 minutes ($11/90$ of a game) and the second arrived 12 minutes later ($12/90$ more). Replace the code in the working chunk with a three-row table for the prior ($\alpha = 1.4, \beta = 1$), after the first goal, and after the second goal, showing `stage`, `alpha`, `beta`, exact mean rate `alpha / beta`, and the 90% credible interval bounds (`ci_low` and `ci_high`, the 5th and 95th gamma percentiles), rounding numeric columns to 2 decimal places. Render.
+In the chapter's Germany-Brazil game, goals came at 11 and 23 minutes. Change the code to a table of the Gamma(1.4, 1) prior and the posterior after each goal, with parameters, mean rate, and 90% credible interval. Measure time in 90-minute games. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -192,7 +188,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-3
 #| echo: false
 learnr2::question(
-  "The gamma distribution is also conjugate to the exponential waiting-time density lambda * exp(-lambda * t): observing the next goal after elapsed time t (measured in 90-minute games) adds 1 event to alpha and t games to beta. In the chapter's Germany-versus-Brazil World Cup example, the first goal arrived after 11 minutes (11/90 of a game) and the second arrived 12 minutes later (12/90 more). Replace the code in the working chunk with a three-row table for the prior (alpha = 1.4, beta = 1), after the first goal, and after the second goal, showing stage, alpha, beta, exact mean rate alpha / beta, and the 90% credible interval bounds (ci_low and ci_high, the 5th and 95th gamma percentiles), rounding numeric columns to 2 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the chapter's Germany-Brazil game, goals came at 11 and 23 minutes. Change the code to a table of the Gamma(1.4, 1) prior and the posterior after each goal, with parameters, mean rate, and 90% credible interval. Measure time in 90-minute games. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -219,13 +215,11 @@ tibble(
 
 ###
 
-Two goals inside the opening 23 minutes (`0.26` of a game, so $\beta = 1.26$) lift the posterior mean scoring rate from `1.40` to `2.14` and then `2.71` goals per game, with a 90% credible interval spanning `0.82` to `5.49`.
+The gamma is also conjugate to the exponential distribution of waiting times, so each goal adds 1 to $\alpha$ and the wait, in games, to $\beta$. After two goals in 23 minutes, the mean rate is 2.71 goals per game.
 
 ### Exercise 4
 
-For a proportion $x \in [0, 1]$, a $\text{Beta}(\alpha, \beta)$ prior has density proportional to $x^{\alpha - 1}(1 - x)^{\beta - 1}$, where $\text{Beta}(1, 1)$ is the uniform distribution on $[0, 1]$. Multiplying by the binomial likelihood $x^k(1 - x)^{n - k}$ of $k$ heads in $n$ spins yields $x^{\alpha + k - 1}(1 - x)^{\beta + n - k - 1}$, an exact $\text{Beta}(\alpha + k, \beta + n - k)$ posterior.
-
-In the Euro problem, a spun coin landed heads `140` times in `250` spins. Replace the code in the working chunk so that it compares a 101-point uniform grid posterior on `0` to `1` against the normalized $\text{Beta}(1 + 140, 1 + 110)$ conjugate density on the same grid, reporting the exact posterior mean `141 / 252` and 90% credible interval bounds rounded to 3 decimal places alongside the unrounded `max_diff`. Render.
+In the Euro problem, a coin landed heads 140 times in 250 spins. Change the code to compare the grid posterior, from a uniform prior on 101 points from 0 to 1, with the exact Beta(141, 111) posterior. Show its mean, its 90% credible interval, and the largest difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -233,7 +227,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-4
 #| echo: false
 learnr2::question(
-  "For a proportion x in [0, 1], a Beta(alpha, beta) prior has density proportional to x^(alpha - 1) * (1 - x)^(beta - 1), where Beta(1, 1) is the uniform distribution on [0, 1]. Multiplying by the binomial likelihood x^k * (1 - x)^(n - k) of k heads in n spins yields x^(alpha + k - 1) * (1 - x)^(beta + n - k - 1), an exact Beta(alpha + k, beta + n - k) posterior. In the Euro problem, a spun coin landed heads 140 times in 250 spins. Replace the code in the working chunk so that it compares a 101-point uniform grid posterior on 0 to 1 against the normalized Beta(1 + 140, 1 + 110) conjugate density on the same grid, reporting the exact posterior mean 141 / 252 and 90% credible interval bounds rounded to 3 decimal places alongside the unrounded max_diff. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the Euro problem, a coin landed heads 140 times in 250 spins. Change the code to compare the grid posterior, from a uniform prior on 101 points from 0 to 1, with the exact Beta(141, 111) posterior. Show its mean, its 90% credible interval, and the largest difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -262,13 +256,11 @@ tibble(x = seq(0, 1, length.out = 101)) |>
 
 ###
 
-Updating $\text{Beta}(1, 1)$ with 140 heads and 110 tails produces $\text{Beta}(141, 111)$, matching the grid posterior to `1.39e-17` with an exact mean of `0.56` (`0.560`) and a 90% credible interval from `0.508` to `0.611` that narrowly excludes a fair coin (`0.500`).
+The beta is conjugate to the binomial: the uniform Beta(1, 1) prior plus 140 heads and 110 tails gives Beta(141, 111). Its 90% credible interval, 0.508 to 0.611, just excludes a fair coin.
 
 ### Exercise 5
 
-What if our desired prior is not a beta distribution, such as the symmetric triangle prior peaked at $x = 0.5$ from earlier in the book? We can often approximate a non-conjugate prior closely with a smooth $\text{Beta}(2, 2)$ distribution and still use the fast conjugate update.
-
-Replace the code in the working chunk so that it updates the symmetric triangle prior (proportional to $\min(x, 1 - x)$ on the 101-point grid from `0` to `1`) with `140` heads in `250` spins, compares that grid posterior against the normalized $\text{Beta}(2 + 140, 2 + 110)$ conjugate posterior on the same grid, and summarizes `mean_tri`, `mean_beta22` (`142 / 254`), and `max_post_diff` rounded to 3 decimal places. Render.
+Change the code to update the triangle prior from the Euro problem, which peaks at 0.5, with the same data and grid. Compare that posterior with the exact posterior from a Beta(2, 2) prior. Show both means and the largest difference. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -276,7 +268,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-5
 #| echo: false
 learnr2::question(
-  "What if our desired prior is not a beta distribution, such as the symmetric triangle prior peaked at x = 0.5 from earlier in the book? We can often approximate a non-conjugate prior closely with a smooth Beta(2, 2) distribution and still use the fast conjugate update. Replace the code in the working chunk so that it updates the symmetric triangle prior (proportional to min(x, 1 - x) on the 101-point grid from 0 to 1) with 140 heads in 250 spins, compares that grid posterior against the normalized Beta(2 + 140, 2 + 110) conjugate posterior on the same grid, and summarizes mean_tri, mean_beta22 (142 / 254), and max_post_diff rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code to update the triangle prior from the Euro problem, which peaks at 0.5, with the same data and grid. Compare that posterior with the exact posterior from a Beta(2, 2) prior. Show both means and the largest difference. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -303,13 +295,11 @@ tibble(x = seq(0, 1, length.out = 101)) |>
 
 ###
 
-With 250 spins of data, the sharp-cornered triangle prior and the smooth $\text{Beta}(2, 2)$ prior yield almost identical posteriors: their means differ by just `0.002` (`0.557` vs `0.559`) and their largest probability gap at any grid point is `0.004`.
+When the prior we want is not a beta distribution, a similar beta prior often works almost as well. With 250 spins, the triangle and Beta(2, 2) posteriors have means of 0.557 and 0.559.
 
 ### Exercise 6
 
-Now consider the chapter's online shopping puzzle from 3Blue1Brown: three sellers offer the same product at the same price. Seller 1 has a 100% positive rating on `10` reviews (`10` positive), Seller 2 has a 96% rating on `50` reviews (`48` positive), and Seller 3 has a 93% rating on `200` reviews (`186` positive). Using a $\text{Beta}(8, 2)$ prior expresses the belief that most sellers satisfy customers roughly 80% of the time while none are literally flawless.
-
-Replace the code in the working chunk with a three-row summary table of the sellers showing `seller`, `k`, `n`, `obs_rate`, updated beta parameters `alpha` and `beta` under the $\text{Beta}(8, 2)$ prior, the exact `post_mean`, and the 90% credible interval (`ci_low` and `ci_high`), rounding proportions to 3 decimal places. Render.
+In the chapter's 3Blue1Brown puzzle, three sellers have 10 of 10, 48 of 50, and 186 of 200 positive reviews. Change the code to a table that updates a Beta(8, 2) prior for each seller, showing its observed rate, posterior parameters, posterior mean, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -317,7 +307,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-6
 #| echo: false
 learnr2::question(
-  "Now consider the chapter's online shopping puzzle from 3Blue1Brown: three sellers offer the same product at the same price. Seller 1 has a 100% positive rating on 10 reviews (10 positive), Seller 2 has a 96% rating on 50 reviews (48 positive), and Seller 3 has a 93% rating on 200 reviews (186 positive). Using a Beta(8, 2) prior expresses the belief that most sellers satisfy customers roughly 80% of the time while none are literally flawless. Replace the code in the working chunk with a three-row summary table of the sellers showing seller, k, n, obs_rate, updated beta parameters alpha and beta under the Beta(8, 2) prior, the exact post_mean, and the 90% credible interval (ci_low and ci_high), rounding proportions to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the chapter's 3Blue1Brown puzzle, three sellers have 10 of 10, 48 of 50, and 186 of 200 positive reviews. Change the code to a table that updates a Beta(8, 2) prior for each seller, showing its observed rate, posterior parameters, posterior mean, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -345,13 +335,11 @@ tibble(
 
 ###
 
-The $\text{Beta}(8, 2)$ prior acts like 8 prior positive and 2 prior negative reviews, shrinking Seller 1's `1.000` raw rating to a posterior mean of `0.900` (`0.9` in tibble display) so Seller 2 leads at `0.933`, just ahead of Seller 3 at `0.924`.
+The Beta(8, 2) prior acts like 8 positive and 2 negative reviews added to every seller's record. It pulls Seller 1's perfect rating down to 0.900, so Seller 2 leads at 0.933.
 
 ### Exercise 7
 
-Having the highest posterior mean does not guarantee that Seller 2 truly has the highest satisfaction probability $x$. Because we know each seller's exact Beta posterior, we can simulate independent draws from $\text{Beta}(18, 2)$, $\text{Beta}(56, 4)$, and $\text{Beta}(194, 16)$ and count how often each seller wins.
-
-Replace the code in the working chunk, starting with `set.seed(1)`, to simulate `10,000` draws from each seller's $\text{Beta}(8, 2)$-updated posterior and print a three-row table with each seller's win count and `prob_best` rounded to 3 decimal places. Render.
+Using `set.seed(1)`, draw 10,000 values from each seller's posterior and count how often each seller has the highest value. Show each seller's wins and probability of being best. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -359,7 +347,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-7
 #| echo: false
 learnr2::question(
-  "Having the highest posterior mean does not guarantee that Seller 2 truly has the highest satisfaction probability x. Because we know each seller's exact Beta posterior, we can simulate independent draws from Beta(18, 2), Beta(56, 4), and Beta(194, 16) and count how often each seller wins. Replace the code in the working chunk, starting with set.seed(1), to simulate 10,000 draws from each seller's Beta(8, 2)-updated posterior and print a three-row table with each seller's win count and prob_best rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using set.seed(1), draw 10,000 values from each seller's posterior and count how often each seller has the highest value. Show each seller's wins and probability of being best. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -385,13 +373,11 @@ tibble(
 
 ###
 
-Seller 2 is the single likeliest winner at `0.471` (`4,707` of `10,000` draws), yet Seller 1 (`0.297`) and Seller 3 (`0.232`) together win `0.529` of the time because Seller 1's 10-review posterior retains a long upper tail above `0.95`.
+Seller 2 is the likeliest to be best, at 0.471. But Sellers 1 and 3 together win more often than not, because 10 reviews leave Seller 1 a long upper tail.
 
 ### Exercise 8
 
-How sensitive is that ranking to our choice of prior? The chapter also tests a U-shaped $\text{Beta}(0.7, 0.5)$ prior, whose shape parameters below `1` send the prior density toward infinity near `0` and `1` and assume that near-perfect sellers are common.
-
-Replace the code in the working chunk, starting with `set.seed(1)`, so that it updates all three sellers from a $\text{Beta}(0.7, 0.5)$ prior and prints a three-row table of each seller's `exact_mean` and simulated `prob_best` across `10,000` draws, rounded to 3 decimal places. Render.
+The chapter also tries a U-shaped Beta(0.7, 0.5) prior, which assumes that near-perfect sellers are common. Using `set.seed(1)` and 10,000 draws, change the code to show each seller's posterior mean and probability of being best under this prior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -399,7 +385,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-8
 #| echo: false
 learnr2::question(
-  "How sensitive is that ranking to our choice of prior? The chapter also tests a U-shaped Beta(0.7, 0.5) prior, whose shape parameters below 1 send the prior density toward infinity near 0 and 1 and assume that near-perfect sellers are common. Replace the code in the working chunk, starting with set.seed(1), so that it updates all three sellers from a Beta(0.7, 0.5) prior and prints a three-row table of each seller's exact_mean and simulated prob_best across 10,000 draws, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The chapter also tries a U-shaped Beta(0.7, 0.5) prior, which assumes that near-perfect sellers are common. Using set.seed(1) and 10,000 draws, change the code to show each seller's posterior mean and probability of being best under this prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -429,13 +415,11 @@ tibble(
 
 ###
 
-With only `0.5` prior pseudo-failures weighing against a 10-for-10 record, Seller 1 jumps into first place with an exact mean of `0.955` and a `0.624` probability of being best, while 200-review Seller 3 barely moves (`0.924` to `0.928`) because abundant data overwhelm the prior.
+Under this prior, Seller 1 jumps into first place, with a 0.624 probability of being best. Seller 3 barely moves, because 200 reviews overwhelm the prior.
 
 ### Exercise 9
 
-Returning to the realistic $\text{Beta}(8, 2)$ prior, let us build a tidy grid of continuous posterior densities to visualize how review count shapes uncertainty. Avoiding the exact boundary `x = 1` prevents infinite densities whenever a beta parameter is below `1`, and evaluating `x` from `0.70` to `0.999` focuses on the interval where all three sellers' posteriors concentrate.
-
-Replace the code in the working chunk so that it evaluates the $\text{Beta}(18, 2)$, $\text{Beta}(56, 4)$, and $\text{Beta}(194, 16)$ posterior densities across `300` evenly spaced values of `x` from `0.70` to `0.999`, rounds `density` to 3 decimal places, and prints the first 6 rows. Render.
+Back with the Beta(8, 2) prior, change the code to a tibble of each seller's posterior density at 300 values of x from 0.70 to 0.999. Print its first 6 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -443,7 +427,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-and-beta-conjugate-priors-9
 #| echo: false
 learnr2::question(
-  "Returning to the realistic Beta(8, 2) prior, let us build a tidy grid of continuous posterior densities to visualize how review count shapes uncertainty. Avoiding the exact boundary x = 1 prevents infinite densities whenever a beta parameter is below 1, and evaluating x from 0.70 to 0.999 focuses on the interval where all three sellers' posteriors concentrate. Replace the code in the working chunk so that it evaluates the Beta(18, 2), Beta(56, 4), and Beta(194, 16) posterior densities across 300 evenly spaced values of x from 0.70 to 0.999, rounds density to 3 decimal places, and prints the first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Back with the Beta(8, 2) prior, change the code to a tibble of each seller's posterior density at 300 values of x from 0.70 to 0.999. Print its first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -466,11 +450,11 @@ tibble(
 
 ###
 
-Storing all `900` grid evaluations in one long tibble with `seller`, `x`, and `density` columns lets **[ggplot2](https://ggplot2.tidyverse.org/)** draw and color all three posterior curves together. Notice that even down at `x = 0.700`, Seller 1 still has non-negligible density (`0.239`) because 10 reviews leave wide uncertainty.
+This long tibble holds 900 rows, one for each seller and value of x. That is the shape **[ggplot2](https://ggplot2.tidyverse.org/)** needs to draw one line per seller.
 
 ### Exercise 10
 
-Replace the code in the working chunk with a rough line plot of posterior `density` against `x` (`0.70` to `0.999`), colored by `seller`, for the three $\text{Beta}(8, 2)$-updated posteriors. Render.
+Change the code to a line plot of each seller's posterior density against x, with one color per seller. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -478,7 +462,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gamma-and-beta-conjugate-priors-10
 #| echo: false
 learnr2::question(
-  "Replace the code in the working chunk with a rough line plot of posterior density against x (0.70 to 0.999), colored by seller, for the three Beta(8, 2)-updated posteriors. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Change the code to a line plot of each seller's posterior density against x, with one color per seller. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -505,11 +489,11 @@ tibble(
 
 ###
 
-Seller 3's curve peaks above `21` on the vertical axis while Seller 1's peaks near `7`, because continuous probability densities integrate to `1` over `x` rather than representing probabilities directly. Dropping the numeric y-axis on a finished density plot prevents readers from misreading density heights above `1` as probabilities.
+Seller 3's curve peaks above 21 and Seller 1's near 7. Density heights are not probabilities, so they can be far above 1.
 
 ### Exercise 11
 
-Improve the plot in the working chunk so it uses `theme_minimal()`, formats the x-axis as percentages, removes the y-axis label, text, and tick marks, and adds a Title-Case title, a subtitle stating the takeaway that Seller 2 has the highest posterior mean (`93.3%`) while Seller 3 (`92.4%`) has the tightest certainty, a clear x-axis label, no legend title, and a source caption crediting *Think Bayes* and the 3Blue1Brown seller problem. Render.
+Improve the plot. Show x as percentages and hide the numbers on the y-axis. Add a title, a subtitle stating which seller leads and which is most certain, axis labels, and a caption citing *Think Bayes*. Use a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -517,7 +501,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gamma-and-beta-conjugate-priors-11
 #| echo: false
 learnr2::question(
-  "Improve the plot in the working chunk so it uses theme_minimal(), formats the x-axis as percentages, removes the y-axis label, text, and tick marks, and adds a Title-Case title, a subtitle stating the takeaway that Seller 2 has the highest posterior mean (93.3%) while Seller 3 (92.4%) has the tightest certainty, a clear x-axis label, no legend title, and a source caption crediting Think Bayes and the 3Blue1Brown seller problem. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show x as percentages and hide the numbers on the y-axis. Add a title, a subtitle stating which seller leads and which is most certain, axis labels, and a caption citing Think Bayes. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -558,9 +542,34 @@ tibble(
 
 ###
 
-Plotting the full posteriors reveals a decision trade-off that posterior means alone hide: Seller 2 maximizes expected satisfaction (`93.3%`), whereas a risk-averse buyer worried about downside outcomes might prefer Seller 3, whose 5th percentile (`89.2%`) sits higher than Seller 2's (`87.4%`) and far above Seller 1's (`77.4%`).
+The plot shows a trade-off that the means hide. Seller 2 has the highest mean, 93.3%, but a cautious buyer might prefer Seller 3, whose 5th percentile, 89.2%, beats Seller 2's 87.4%.
 
 ### Exercise 12
+
+Describe what this graphic shows.
+
+```{r}
+#| label: gamma-and-beta-conjugate-priors-12
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the posterior distribution of each seller's true positive rating under a Beta(8, 2) prior. Seller 3's curve is the tallest and narrowest, Seller 1's is wide with a long left tail, and Seller 2 has the highest posterior mean, 93.3%.
+
+###
+
+Each curve is a Beta(8 + k, 2 + n - k) posterior, for k positive reviews out of n. More reviews make a narrower curve.
+
+### Exercise 13
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -571,7 +580,7 @@ Add conjugate prior seller comparison plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: gamma-and-beta-conjugate-priors-12
+#| label: gamma-and-beta-conjugate-priors-13
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add conjugate prior seller comparison plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -589,19 +598,15 @@ learnr2::question(
 
 ###
 
-Every model in the first topic tracked a single rate $\lambda$ or binary proportion $x$. Next we extend beta-binomial conjugacy to three or more mutually exclusive categories at once.
+Only a handful of likelihoods have conjugate priors, and this chapter covers most of the useful ones. The gamma prior for a Poisson rate and the beta prior for a binomial proportion are two of them.
 
 ## Multinomial likelihood and the Dirichlet prior
 
-Suppose we visit a wild animal preserve whose only animals are lions, tigers, and bears in unknown proportions. During our tour we see `3` lions, `2` tigers, and `1` bear, and assuming every animal had an equal chance of appearing, we want to estimate each species' prevalence and find the probability that the next animal we see is a bear.
+A wild animal preserve holds only lions, tigers, and bears, and on a tour we see 3 lions, 2 tigers, and 1 bear. We want to estimate each species' share and the chance that the next animal we see is a bear.
 
 ### Exercise 1
 
-When outcomes fall into $m$ categories with prevalences $p_1, \dots, p_m$ summing to `1`, the probability of observing counts $k_1, \dots, k_m$ in $n = \sum_i k_i$ independent sightings is given by the multinomial distribution:
-
-$$\frac{n!}{k_1! \cdots k_m!} \, p_1^{k_1} \cdots p_m^{k_m}$$
-
-Start a new working chunk that computes the multinomial probability of seeing `3` lions, `2` tigers, and `1` bear when the true prevalences are `0.4`, `0.3`, and `0.3`, both via R's built-in multinomial probability function and directly from the factorial formula, rounded to 3 decimal places. Render.
+Start a new working chunk that computes the multinomial probability of seeing 3 lions, 2 tigers, and 1 bear when their true shares are 0.4, 0.3, and 0.3. Compute it twice, once with R's built-in function and once from the formula. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -609,7 +614,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: multinomial-likelihood-and-the-dirichlet-prior-1
 #| echo: false
 learnr2::question(
-  "When outcomes fall into m categories with prevalences p_1, ..., p_m summing to 1, the probability of observing counts k_1, ..., k_m in n = sum(k_i) independent sightings is given by the multinomial distribution: (n! / (k_1! ... k_m!)) * p_1^k_1 ... p_m^k_m. Start a new working chunk that computes the multinomial probability of seeing 3 lions, 2 tigers, and 1 bear when the true prevalences are 0.4, 0.3, and 0.3, both via R's built-in multinomial probability function and directly from the factorial formula, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new working chunk that computes the multinomial probability of seeing 3 lions, 2 tigers, and 1 bear when their true shares are 0.4, 0.3, and 0.3. Compute it twice, once with R's built-in function and once from the formula. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -632,13 +637,11 @@ tibble(
 
 ###
 
-Both calculations return `0.104`: there are `6! / (3! 2! 1!) = 60` distinct sighting sequences of 3 lions, 2 tigers, and 1 bear, each occurring with probability `0.4^3 * 0.3^2 * 0.3^1 = 0.001728`.
+Both ways give 0.104. The formula counts the 60 orders in which 3 lions, 2 tigers, and 1 bear can appear, and multiplies by the probability of each order.
 
 ### Exercise 2
 
-The conjugate prior of the multinomial distribution is the *Dirichlet distribution*, written $\text{Dirichlet}(\alpha_1, \dots, \alpha_m)$, whose draws are probability vectors $(x_1, \dots, x_m)$ bounded between `0` and `1` that always sum to `1`. Base R needs no extra package to simulate Dirichlet draws: if $G_i \sim \text{Gamma}(\alpha_i, 1)$ are independent gamma variables, dividing each $G_i$ by $G_1 + \dots + G_m$ produces an exact $\text{Dirichlet}(\alpha_1, \dots, \alpha_m)$ vector.
-
-Replace the code in the working chunk, starting with `set.seed(1)`, to simulate `1,000` draws from $\text{Dirichlet}(1, 2, 3)$ via normalized gamma draws and print the first 5 rows of `x1`, `x2`, `x3`, and `row_sum` rounded to 3 decimal places. Render.
+Using `set.seed(1)`, change the code to draw 1,000 values from a Dirichlet(1, 2, 3) distribution, by dividing three gamma draws by their sum. Print the first 5 rows of the three components and their row sum. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -646,7 +649,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: multinomial-likelihood-and-the-dirichlet-prior-2
 #| echo: false
 learnr2::question(
-  "The conjugate prior of the multinomial distribution is the Dirichlet distribution, written Dirichlet(alpha_1, ..., alpha_m), whose draws are probability vectors (x_1, ..., x_m) bounded between 0 and 1 that always sum to 1. Base R needs no extra package to simulate Dirichlet draws: if G_i ~ Gamma(alpha_i, 1) are independent gamma variables, dividing each G_i by G_1 + ... + G_m produces an exact Dirichlet(alpha_1, ..., alpha_m) vector. Replace the code in the working chunk, starting with set.seed(1), to simulate 1,000 draws from Dirichlet(1, 2, 3) via normalized gamma draws and print the first 5 rows of x1, x2, x3, and row_sum rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using set.seed(1), change the code to draw 1,000 values from a Dirichlet(1, 2, 3) distribution, by dividing three gamma draws by their sum. Print the first 5 rows of the three components and their row sum. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -676,13 +679,11 @@ tibble(
 
 ###
 
-Every simulated vector sums to `1`, so each row represents a valid set of probabilities across three mutually exclusive and exhaustive outcomes, with `x3` typically largest (`0.962` in row 1 and `0.665` in row 2) because its parameter `3` is half of the parameter sum `1 + 2 + 3 = 6`.
+The *Dirichlet distribution* is the conjugate prior of the multinomial, and each draw is a set of probabilities that sums to 1. The third component tends to be largest, because its parameter, 3, is half the total of 6.
 
 ### Exercise 3
 
-A key property of $\text{Dirichlet}(\alpha_1, \dots, \alpha_m)$ is that the marginal distribution of component $i$ is an exact beta distribution, $\text{Beta}(\alpha_i, \alpha_0 - \alpha_i)$, where $\alpha_0 = \sum_j \alpha_j$. For $\boldsymbol{\alpha} = (1, 2, 3)$, the three marginals are $\text{Beta}(1, 5)$, $\text{Beta}(2, 4)$, and $\text{Beta}(3, 3)$.
-
-Replace the code in the working chunk, keeping `set.seed(1)` and the `1,000` simulated draws from $\text{Dirichlet}(1, 2, 3)$, to print a three-row table comparing each component's simulated mean and median against its exact marginal Beta mean and median, rounded to 3 decimal places. Render.
+Keeping the same seed and draws, change the code to a table comparing each component's simulated mean and median with those of its exact marginal: Beta(1, 5), Beta(2, 4), and Beta(3, 3). Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -690,7 +691,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: multinomial-likelihood-and-the-dirichlet-prior-3
 #| echo: false
 learnr2::question(
-  "A key property of Dirichlet(alpha_1, ..., alpha_m) is that the marginal distribution of component i is an exact beta distribution, Beta(alpha_i, alpha_0 - alpha_i), where alpha_0 = sum(alpha_j). For alpha = (1, 2, 3), the three marginals are Beta(1, 5), Beta(2, 4), and Beta(3, 3). Replace the code in the working chunk, keeping set.seed(1) and the 1,000 simulated draws from Dirichlet(1, 2, 3), to print a three-row table comparing each component's simulated mean and median against its exact marginal Beta mean and median, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keeping the same seed and draws, change the code to a table comparing each component's simulated mean and median with those of its exact marginal: Beta(1, 5), Beta(2, 4), and Beta(3, 3). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -724,13 +725,11 @@ tibble(
 
 ###
 
-Across 1,000 draws, the simulated means (`0.159`, `0.351`, `0.490`) and medians (`0.125`, `0.338`, `0.493`) closely match the exact Beta means (`0.167`, `0.333`, `0.500`) and medians (`0.129`, `0.314`, `0.500`). Grouping all categories other than $i$ into a single "not $i$" category collapses the Dirichlet distribution directly into $\text{Beta}(\alpha_i, \alpha_0 - \alpha_i)$.
+Each component of a Dirichlet has a beta distribution, because lumping the other categories together leaves just two outcomes. The simulated mean of the third component, 0.490, is close to its exact mean, 0.500.
 
 ### Exercise 4
 
-Omitting normalizing constants, multiplying a $\text{Dirichlet}(\boldsymbol{\alpha})$ prior density $\prod_i x_i^{\alpha_i - 1}$ by a multinomial likelihood $\prod_i x_i^{k_i}$ yields $\prod_i x_i^{\alpha_i + k_i - 1}$, which is $\text{Dirichlet}(\boldsymbol{\alpha} + \mathbf{k})$. Starting from a uniform $\text{Dirichlet}(1, 1, 1)$ prior and observing `(3, 2, 1)` lions, tigers, and bears gives a $\text{Dirichlet}(4, 3, 2)$ posterior.
-
-Replace the code in the working chunk with a three-row table for `Lion`, `Tiger`, and `Bear` showing `prior_alpha`, `observed`, `post_alpha`, marginal `post_beta` (`9 - post_alpha`), `post_mean`, `post_sd`, and the 90% credible interval (`ci_low` and `ci_high`), rounding continuous columns to 3 decimal places. Render.
+Update a uniform Dirichlet(1, 1, 1) prior with 3 lions, 2 tigers, and 1 bear. Change the code to a table with one row per species, showing its posterior parameters, mean, standard deviation, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -738,7 +737,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: multinomial-likelihood-and-the-dirichlet-prior-4
 #| echo: false
 learnr2::question(
-  "Omitting normalizing constants, multiplying a Dirichlet(alpha) prior density prod(x_i^(alpha_i - 1)) by a multinomial likelihood prod(x_i^k_i) yields prod(x_i^(alpha_i + k_i - 1)), which is Dirichlet(alpha + k). Starting from a uniform Dirichlet(1, 1, 1) prior and observing (3, 2, 1) lions, tigers, and bears gives a Dirichlet(4, 3, 2) posterior. Replace the code in the working chunk with a three-row table for Lion, Tiger, and Bear showing prior_alpha, observed, post_alpha, marginal post_beta (9 - post_alpha), post_mean, post_sd, and the 90% credible interval (ci_low and ci_high), rounding continuous columns to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Update a uniform Dirichlet(1, 1, 1) prior with 3 lions, 2 tigers, and 1 bear. Change the code to a table with one row per species, showing its posterior parameters, mean, standard deviation, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -767,21 +766,44 @@ tibble(
 
 ###
 
-That answers the chapter's question directly: although bears were `1/6` (`0.167`) of the six sightings, the uniform $\text{Dirichlet}(1, 1, 1)$ prior adds one pseudo-count per species so the posterior mean bear prevalence --- and the probability that the next animal seen is a bear --- is `2/9` (`0.222`), with a wide 90% credible interval from `0.046` to `0.471`.
+The update adds each species' count to its parameter, so Dirichlet(1, 1, 1) becomes Dirichlet(4, 3, 2). The posterior mean for bears, which is also the chance that the next animal is a bear, is 2/9, or 0.222.
 
 ### Exercise 5
 
-Why do we ever need the joint $\text{Dirichlet}(4, 3, 2)$ distribution if every single species has a simple Beta marginal? Because `lion + tiger + bear = 1` in every draw, when one species' prevalence is higher, the others must be lower, creating strong negative correlation across species.
-
-Replace the code in the working chunk, starting with `set.seed(1)`, to simulate `10,000` joint posterior draws from $\text{Dirichlet}(4, 3, 2)$ via normalized gamma variables and summarize `mean_lion`, `mean_tiger`, `mean_bear`, the correlation `cor_lion_tiger`, and `cor_lion_bear`, rounded to 3 decimal places. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, how do you update a Dirichlet prior after counting animals?
 
 ```{r}
 #| label: multinomial-likelihood-and-the-dirichlet-prior-5
 #| echo: false
 learnr2::question(
-  "Why do we ever need the joint Dirichlet(4, 3, 2) distribution if every single species has a simple Beta marginal? Because lion + tiger + bear = 1 in every draw, when one species' prevalence is higher, the others must be lower, creating strong negative correlation across species. Replace the code in the working chunk, starting with set.seed(1), to simulate 10,000 joint posterior draws from Dirichlet(4, 3, 2) via normalized gamma variables and summarize mean_lion, mean_tiger, mean_bear, the correlation cor_lion_tiger, and cor_lion_bear, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, how do you update a Dirichlet prior after counting animals?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+You add each species' count to its parameter. Starting from Dirichlet(1, 1, 1), seeing 3 lions, 2 tigers, and 1 bear gives Dirichlet(4, 3, 2).
+
+###
+
+Each species' posterior mean is its parameter divided by the sum of the parameters. Lions get 4/9, tigers 3/9, and bears 2/9.
+
+### Exercise 6
+
+Using `set.seed(1)`, change the code to draw 10,000 values from the Dirichlet(4, 3, 2) posterior. Show the mean share of each species, and the correlations of lions with tigers and of lions with bears. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: multinomial-likelihood-and-the-dirichlet-prior-6
+#| echo: false
+learnr2::question(
+  "Using set.seed(1), change the code to draw 10,000 values from the Dirichlet(4, 3, 2) posterior. Show the mean share of each species, and the correlations of lions with tigers and of lions with bears. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -790,7 +812,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-5-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-6-answer
 #| echo: true
 set.seed(1)
 tibble(
@@ -815,19 +837,19 @@ tibble(
 
 ###
 
-The simulated posterior means (`0.443`, `0.336`, `0.221`) match `4/9`, `3/9`, and `2/9` to within `0.003`, while `lion` and `tiger` have a strong negative correlation of `-0.635` (and `lion` with `bear` is `-0.468`) that independent Beta draws would miss completely.
+The three shares always sum to 1, so a higher share for one species means lower shares for the others. Lions and tigers have a correlation of -0.635, which separate beta draws for each species would miss.
 
-### Exercise 6
+### Exercise 7
 
-Using those `10,000` joint draws from $\text{Dirichlet}(4, 3, 2)$, we can ask how certain our 6-animal sample really is about which species dominates the preserve. Replace the code in the working chunk, starting with `set.seed(1)`, to summarize the probability that each species is strictly the most abundant (`p_lion_most`, `p_tiger_most`, `p_bear_most`) and the probability `p_strict_order` that the true prevalences follow the observed order `lion > tiger > bear`, rounded to 3 decimal places. Render.
+With the same seed and draws, change the code to show the probability that each species is the most common, and the probability that lions outnumber tigers and tigers outnumber bears. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-6
+#| label: multinomial-likelihood-and-the-dirichlet-prior-7
 #| echo: false
 learnr2::question(
-  "Using those 10,000 joint draws from Dirichlet(4, 3, 2), we can ask how certain our 6-animal sample really is about which species dominates the preserve. Replace the code in the working chunk, starting with set.seed(1), to summarize the probability that each species is strictly the most abundant (p_lion_most, p_tiger_most, p_bear_most) and the probability p_strict_order that the true prevalences follow the observed order lion > tiger > bear, rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "With the same seed and draws, change the code to show the probability that each species is the most common, and the probability that lions outnumber tigers and tigers outnumber bears. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -836,7 +858,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-6-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-7-answer
 #| echo: true
 set.seed(1)
 tibble(
@@ -860,21 +882,19 @@ tibble(
 
 ###
 
-After only six sightings, lions are the most common species with probability `0.574`, leaving a `0.307` chance that tigers outnumber both and even a `0.119` chance that bears are actually the most abundant species, while the exact ordering `lion > tiger > bear` holds in only `0.385` of posterior draws.
+After six sightings, lions are the most common species with probability 0.574, and there is even a 0.119 chance that bears are. The observed order, lions then tigers then bears, holds in only 0.385 of the draws.
 
-### Exercise 7
+### Exercise 8
 
-For a single next sighting, the posterior predictive probability of a bear equals the posterior mean `2/9`, yet across *multiple* future sightings, averaging over parameter uncertainty differs from plugging in `2/9` as a fixed probability. Suppose a second tour group spots `6` more animals.
-
-Replace the code in the working chunk, starting with `set.seed(1)`, to compare `plug_in_no_bears` (`(1 - 2/9)^6`, treating `2/9` as known) against `post_pred_no_bears` (the average of `(1 - bear)^6` across `10,000` posterior draws from $\text{Dirichlet}(4, 3, 2)$), rounded to 3 decimal places. Render.
+Suppose a second tour sees 6 more animals. Using `set.seed(1)` and 10,000 posterior draws, change the code to compare two chances of seeing no bears: one that treats 2/9 as the known bear share, and one that averages over the posterior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-7
+#| label: multinomial-likelihood-and-the-dirichlet-prior-8
 #| echo: false
 learnr2::question(
-  "For a single next sighting, the posterior predictive probability of a bear equals the posterior mean 2/9, yet across multiple future sightings, averaging over parameter uncertainty differs from plugging in 2/9 as a fixed probability. Suppose a second tour group spots 6 more animals. Replace the code in the working chunk, starting with set.seed(1), to compare plug_in_no_bears ((1 - 2/9)^6, treating 2/9 as known) against post_pred_no_bears (the average of (1 - bear)^6 across 10,000 posterior draws from Dirichlet(4, 3, 2)), rounded to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose a second tour sees 6 more animals. Using set.seed(1) and 10,000 posterior draws, change the code to compare two chances of seeing no bears: one that treats 2/9 as the known bear share, and one that averages over the posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -883,7 +903,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-7-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-8-answer
 #| echo: true
 set.seed(1)
 tibble(
@@ -900,21 +920,19 @@ tibble(
 
 ###
 
-Averaging `(1 - bear)^6` over the full $\text{Beta}(2, 7)$ posterior raises the chance of seeing zero bears in the next six sightings from `0.221` to `0.310` (`0.31`), because draws in the left tail where bears are rare (`bear < 0.10`) produce very high values of `(1 - bear)^6`.
+Averaging over the posterior raises the chance of no bears from 0.221 to 0.310. Draws in which bears are rare make seeing none very likely, and treating 2/9 as known ignores them.
 
-### Exercise 8
+### Exercise 9
 
-How much would a tenfold larger tour tighten those species estimates? Compare our `6` sightings (`3` lions, `2` tigers, `1` bear) against `60` sightings in the exact same `3 : 2 : 1` ratio (`30` lions, `20` tigers, `10` bears), both updated from $\text{Dirichlet}(1, 1, 1)$.
-
-Replace the code in the working chunk with a six-row table showing `sample_size`, `species`, `post_alpha`, `post_beta`, `post_mean`, and the 90% credible interval (`ci_low`, `ci_high`), rounding proportions to 3 decimal places. Render.
+Change the code to a table comparing the posteriors, each from a Dirichlet(1, 1, 1) prior, after our 6 sightings and after 60 in the same ratio: 30 lions, 20 tigers, and 10 bears. Show each species' posterior parameters, mean, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-8
+#| label: multinomial-likelihood-and-the-dirichlet-prior-9
 #| echo: false
 learnr2::question(
-  "How much would a tenfold larger tour tighten those species estimates? Compare our 6 sightings (3 lions, 2 tigers, 1 bear) against 60 sightings in the exact same 3 : 2 : 1 ratio (30 lions, 20 tigers, 10 bears), both updated from Dirichlet(1, 1, 1). Replace the code in the working chunk with a six-row table showing sample_size, species, post_alpha, post_beta, post_mean, and the 90% credible interval (ci_low, ci_high), rounding proportions to 3 decimal places. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Change the code to a table comparing the posteriors, each from a Dirichlet(1, 1, 1) prior, after our 6 sightings and after 60 in the same ratio: 30 lions, 20 tigers, and 10 bears. Show each species' posterior parameters, mean, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -923,7 +941,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-8-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-9-answer
 #| echo: true
 expand_grid(
   sample_size = c("6 sightings (3, 2, 1)", "60 sightings (30, 20, 10)"),
@@ -946,21 +964,19 @@ expand_grid(
 
 ###
 
-With 60 sightings, the single prior pseudo-count per species fades in influence: bear prevalence shifts from `0.222` (`[0.046, 0.471]`) toward the raw `1/6` fraction at `0.175` (`[0.103, 0.258]`), and the lion (`[0.389, 0.595]`) and bear credible intervals no longer overlap at all.
+With 60 sightings, the prior's one extra count per species matters less, and the bear share moves from 0.222 toward the raw 1/6, at 0.175. The intervals narrow so much that those for lions and bears no longer overlap.
 
-### Exercise 9
+### Exercise 10
 
-To plot the marginal posterior distributions for the chapter's original 6-animal tour (`Dirichlet(4, 3, 2)`), build a tidy density grid across `201` values of `x` from `0` to `1` for `Lion` ($\text{Beta}(4, 5)$), `Tiger` ($\text{Beta}(3, 6)$), and `Bear` ($\text{Beta}(2, 7)$), keeping `species` ordered as `Lion`, `Tiger`, `Bear`.
-
-Replace the code in the working chunk so that it constructs this grid, rounds `density` to 3 decimal places, and prints the first 6 rows. Render.
+Back with the six-sighting posterior, change the code to a tibble of each species' marginal density, Beta(4, 5), Beta(3, 6), and Beta(2, 7), at 201 values of x from 0 to 1. Keep the species in the order Lion, Tiger, Bear. Print the first 6 rows. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-9
+#| label: multinomial-likelihood-and-the-dirichlet-prior-10
 #| echo: false
 learnr2::question(
-  "To plot the marginal posterior distributions for the chapter's original 6-animal tour (Dirichlet(4, 3, 2)), build a tidy density grid across 201 values of x from 0 to 1 for Lion (Beta(4, 5)), Tiger (Beta(3, 6)), and Bear (Beta(2, 7)), keeping species ordered as Lion, Tiger, Bear. Replace the code in the working chunk so that it constructs this grid, rounds density to 3 decimal places, and prints the first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Back with the six-sighting posterior, change the code to a tibble of each species' marginal density, Beta(4, 5), Beta(3, 6), and Beta(2, 7), at 201 values of x from 0 to 1. Keep the species in the order Lion, Tiger, Bear. Print the first 6 rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -969,7 +985,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-9-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-10-answer
 #| echo: true
 tibble(
   species = factor(c("Lion", "Tiger", "Bear"), levels = c("Lion", "Tiger", "Bear")),
@@ -983,19 +999,19 @@ tibble(
 
 ###
 
-Because all three posterior shape parameters (`4`, `3`, `2` and `5`, `6`, `7`) exceed `1`, every marginal Beta density starts smoothly at `0` when `x = 0` and returns smoothly to `0` when `x = 1`.
+All six beta parameters are above 1, so every density is 0 at both x = 0 and x = 1.
 
-### Exercise 10
+### Exercise 11
 
-Replace the code in the working chunk with a rough line plot of marginal posterior `density` against prevalence `x` (`0` to `1`), colored by `species`, for the $\text{Dirichlet}(4, 3, 2)$ preserve posterior. Render.
+Change the code to a line plot of each species' posterior density against its share, with one color per species. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-10
+#| label: multinomial-likelihood-and-the-dirichlet-prior-11
 #| echo: false
 learnr2::question(
-  "Replace the code in the working chunk with a rough line plot of marginal posterior density against prevalence x (0 to 1), colored by species, for the Dirichlet(4, 3, 2) preserve posterior. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Change the code to a line plot of each species' posterior density against its share, with one color per species. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1006,7 +1022,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-10-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-11-answer
 #| echo: true
 #| fig-alt: "Rough line plot of marginal Beta posterior densities across x from 0 to 1 for Lion (Beta(4, 5)), Tiger (Beta(3, 6)), and Bear (Beta(2, 7)). Bear peaks tallest and furthest left near 0.14, Tiger peaks in the middle near 0.29, and Lion peaks furthest right near 0.43, with substantial overlap among all three curves."
 tibble(
@@ -1022,19 +1038,19 @@ tibble(
 
 ###
 
-Notice how each curve's mode $(\alpha_i - 1) / (\alpha_0 - 2)$ sits slightly more extreme than its posterior mean: Bear peaks at `1/7` (`0.143`) while its right-skewed tail pulls its posterior mean up to `2/9` (`0.222`).
+Each curve peaks closer to the edge than its mean. Bear peaks at 1/7, or 0.143, but its long right tail pulls its mean up to 2/9, or 0.222.
 
-### Exercise 11
+### Exercise 12
 
-Improve the plot in the working chunk by applying `theme_minimal()`, formatting the x-axis as percentages, dropping the y-axis label, text, and ticks, and adding a Title-Case title, a subtitle stating the takeaway that posterior mean prevalences are 44.4%, 33.3%, and 22.2% with wide overlap after six sightings, a human-readable x-axis label, no legend title, and a source caption citing *Think Bayes*. Render.
+Improve the plot. Show the share as percentages and hide the numbers on the y-axis. Add a title, a subtitle stating the three posterior means and how much the curves overlap, axis labels, and a caption citing *Think Bayes*. Use a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-11
+#| label: multinomial-likelihood-and-the-dirichlet-prior-12
 #| echo: false
 learnr2::question(
-  "Improve the plot in the working chunk by applying theme_minimal(), formatting the x-axis as percentages, dropping the y-axis label, text, and ticks, and adding a Title-Case title, a subtitle stating the takeaway that posterior mean prevalences are 44.4%, 33.3%, and 22.2% with wide overlap after six sightings, a human-readable x-axis label, no legend title, and a source caption citing Think Bayes. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show the share as percentages and hide the numbers on the y-axis. Add a title, a subtitle stating the three posterior means and how much the curves overlap, axis labels, and a caption citing Think Bayes. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1045,7 +1061,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: multinomial-likelihood-and-the-dirichlet-prior-11-answer
+#| label: multinomial-likelihood-and-the-dirichlet-prior-12-answer
 #| echo: true
 #| fig-alt: "Polished density plot of marginal Beta(4, 5), Beta(3, 6), and Beta(2, 7) posterior distributions for Lion, Tiger, and Bear species prevalence from 0% to 100%. Bear peaks on the left with a 22.2% mean, Tiger sits in the middle with a 33.3% mean, and Lion sits furthest right with a 44.4% mean, with broad overlap across 10% to 60%."
 tibble(
@@ -1075,15 +1091,38 @@ tibble(
 
 ###
 
-Seeing all three marginal Beta curves on one percentage scale shows both parts of the Dirichlet-multinomial update at once: prior pseudo-counts pull small-sample proportions gently toward `33.3%`, and wide curve overlap warns against overconfident claims from six observations.
+The prior's extra counts pull the small-sample shares toward 33.3%. The wide overlap warns against strong claims from six sightings.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: multinomial-likelihood-and-the-dirichlet-prior-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the posterior distribution of the share of lions, tigers, and bears in the preserve after six sightings. The posterior means are 44.4%, 33.3%, and 22.2%, and the three curves overlap widely.
+
+###
+
+These curves are the beta marginals of one Dirichlet(4, 3, 2) posterior. It came from a Dirichlet(1, 1, 1) prior and 3 lions, 2 tigers, and 1 bear.
 
 ## Summary
 
-This tutorial covered [Chapter 18: Conjugate Priors](https://allendowney.github.io/ThinkBayes2/chap18.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to compute exact posterior distributions with gamma-Poisson, beta-binomial, and Dirichlet-multinomial conjugate updates, compare them against discrete grid approximations, and simulate posterior draws to compare rates and species prevalences.
+This tutorial covered [Chapter 18: Conjugate Priors](https://allendowney.github.io/ThinkBayes2/chap18.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You learned to update gamma, beta, and Dirichlet priors exactly, by adding the data to their parameters, and to check those updates against a grid.
 
-Many Bayesian problems with a single rate, proportion, or vector of category probabilities can be solved with just a few arithmetic operations once we choose a conjugate prior. Only a handful of likelihood families have conjugate priors, and this tutorial includes most of the ones that are useful in practice. For the vast majority of models, there is no conjugate prior and no algebraic shortcut to the posterior distribution, which is why we also need grid algorithms, Markov chain Monte Carlo (MCMC), and Approximate Bayesian Computation (ABC).
-
-For a deeper treatment of beta-binomial, gamma-Poisson, and conjugate families in R, read [Chapter 5: Conjugate Families](https://www.bayesrulesbook.com/chapter-5) of *Bayes Rules!* by Alicia A. Johnson, Miles Q. Ott, and Mine Dogucu, as well as Chapters 2 and 3 of [*Bayesian Data Analysis*](https://sites.stat.columbia.edu/gelman/book/) by Andrew Gelman and coauthors.
+For more on conjugate families in R, read [Chapter 5: Conjugate Families](https://www.bayesrulesbook.com/chapter-5) of *Bayes Rules!* by Alicia A. Johnson, Miles Q. Ott, and Mine Dogucu, and Chapters 2 and 3 of [*Bayesian Data Analysis*](https://sites.stat.columbia.edu/gelman/book/) by Andrew Gelman and coauthors.
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1111,7 +1150,7 @@ https://github.com/your-github-username/conjugate-priors/blob/main/analysis.qmd
 
 ###
 
-Whenever a model admits a conjugate prior, pairing exact parameter addition with direct random sampling (`rgamma()` or `rbeta()`) gives instant credible intervals and posterior predictive probabilities without building a multi-dimensional grid.
+With a conjugate prior, adding to the parameters and drawing samples from the posterior give credible intervals and predictions without any grid.
 
 ### Exercise 2
 
@@ -1141,7 +1180,7 @@ https://your-github-username.github.io/conjugate-priors/
 
 ###
 
-In the next chapter, Markov chain Monte Carlo methods step in for models with many parameters where neither grids nor conjugate shortcuts apply.
+For most models there is no conjugate prior and no algebraic shortcut to the posterior. Those models need other tools, such as Markov chain Monte Carlo (MCMC).
 
 ## Your Answers
 

@@ -28,7 +28,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 4: Estimating Proportions](https://allendowney.github.io/ThinkBayes2/chap04.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to check extreme coin-spin counts with the binomial distribution, estimate an unknown proportion across a discrete grid under uniform and triangle priors, summarize a posterior distribution with its MAP, mean, median, and credible interval, and test how growing sample sizes and noisy measurements reshape posterior beliefs.
+This tutorial covers [Chapter 4: Estimating Proportions](https://allendowney.github.io/ThinkBayes2/chap04.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will estimate a coin's unknown probability of heads with Bayes's Theorem, and see how the choice of prior matters less as the data grow. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -66,7 +66,7 @@ analysis_files
 
 ###
 
-In *Information Theory, Inference, and Learning Algorithms*, David MacKay quotes a report from *The Guardian* (January 4, 2002): when spun on edge 250 times, a Belgian one-euro coin came up heads 140 times and tails 110 times. Whereas flipping a coin in the air gives heads and tails nearly equal chances, spinning a coin on its edge makes slight asymmetries in weight matter.
+In *Information Theory, Inference, and Learning Algorithms*, David MacKay reports that a Belgian one-euro coin, spun on edge 250 times, came up heads 140 times and tails 110 times. Spinning a coin on its edge, unlike flipping it, lets slight asymmetries in weight matter.
 
 ### Exercise 2
 
@@ -93,15 +93,15 @@ library(tidyverse)
 
 ###
 
-London School of Economics lecturer Barry Blight called the 140-heads outcome suspicious, saying, "If the coin were unbiased, the chance of getting a result as extreme as that would be less than 7%." That remark prompted MacKay to ask whether these 250 spins actually give evidence that the coin is biased rather than fair.
+Lecturer Barry Blight said, "If the coin were unbiased, the chance of getting a result as extreme as that would be less than 7%." MacKay asked whether these spins actually give evidence that the coin is biased rather than fair.
 
 ## The Euro problem
 
-We will tackle the Belgian euro coin in two stages. First we use the [binomial distribution](https://en.wikipedia.org/wiki/Binomial_distribution) to verify where Blight's 7% figure comes from, and then we apply Bayes's Theorem over a grid of 101 proportions to estimate the coin's probability of landing heads.
+We first check where Blight's 7% comes from, using the [binomial distribution](https://en.wikipedia.org/wiki/Binomial_distribution). Then we use Bayes's Theorem to estimate the coin's probability of heads.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that builds a 3-row tibble of the binomial probability distribution for the total number of heads `k` (`0`, `1`, `2`) when spinning a fair coin (`p = 0.5`) twice (`n = 2`), with columns `k` and `prob`. Render.
+Start a new chunk that makes a table of the binomial distribution for the number of heads in two spins of a fair coin. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -109,7 +109,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that builds a 3-row tibble of the binomial probability distribution for the total number of heads k (0, 1, 2) when spinning a fair coin (p = 0.5) twice (n = 2), with columns k and prob. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that makes a table of the binomial distribution for the number of heads in two spins of a fair coin. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -128,11 +128,11 @@ tibble(
 
 ###
 
-Spinning a fair coin twice produces four equally likely sequences (`HH`, `HT`, `TH`, `TT`) of probability `0.25` each, so `k = 1` head combines two sequences for probability `0.5` while `0` and `2` heads each have probability `0.25`. More generally, for $n$ spins with head probability $p$, the probability of $k$ heads is $\binom{n}{k} p^k (1 - p)^{n - k}$, where $\binom{n}{k}$ ("$n$ choose $k$") counts the sequences with $k$ heads.
+Two spins give four equally likely sequences: HH, HT, TH, and TT. One head comes from two of them, so it has probability 0.5, while zero heads and two heads each have probability 0.25.
 
 ### Exercise 2
 
-Replace that chunk's code with a binomial distribution over all head counts `k` from `0` to `250` for a fair coin (`n = 250`, `p = 0.5`), and summarize the single most likely head count (`most_likely_k`), its probability (`prob_at_125`), and the probability of getting `140` heads (`prob_at_140`). Render.
+Replace the code with the binomial distribution for 250 spins of a fair coin. Show the most likely number of heads, its probability, and the probability of exactly 140 heads. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -140,7 +140,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-2
 #| echo: false
 learnr2::question(
-  "Replace that chunk's code with a binomial distribution over all head counts k from 0 to 250 for a fair coin (n = 250, p = 0.5), and summarize the single most likely head count (most_likely_k), its probability (prob_at_125), and the probability of getting 140 heads (prob_at_140). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with the binomial distribution for 250 spins of a fair coin. Show the most likely number of heads, its probability, and the probability of exactly 140 heads. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -164,11 +164,11 @@ tibble(
 
 ###
 
-Even though `125` is the most likely count in 250 fair spins, getting `125` heads has probability only `0.0504` (about 5.0%) because probability is spread across 251 possible outcomes. Landing on `140` heads has probability `0.00836` (0.84%), roughly one-sixth as likely as `125`.
+The most likely count, 125 heads, has a probability of only about 5%, because 251 possible outcomes share the total. Exactly 140 heads is about one-sixth as likely.
 
 ### Exercise 3
 
-Check Blight's "less than 7%" statement on that same 250-spin fair-coin distribution by summarizing `prob_ge_140` (the total probability of `140` or more heads), `prob_le_110` (the total probability of `110` or fewer heads), and `prob_extreme` (the sum of both tails). Render.
+Check Blight's "less than 7%" claim. Using the same distribution, calculate the probability of 140 or more heads, the probability of 110 or fewer, and the two together. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -176,7 +176,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-3
 #| echo: false
 learnr2::question(
-  "Check Blight's \"less than 7%\" statement on that same 250-spin fair-coin distribution by summarizing prob_ge_140 (the total probability of 140 or more heads), prob_le_110 (the total probability of 110 or fewer heads), and prob_extreme (the sum of both tails). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Check Blight's \"less than 7%\" claim. Using the same distribution, calculate the probability of 140 or more heads, the probability of 110 or fewer, and the two together. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -200,11 +200,11 @@ tibble(
 
 ###
 
-Exceeding the expected 125 heads by 15 or more (`k >= 140`) has probability `0.0332`, and falling short by 15 or more (`k <= 110`) adds an identical `0.0332` for a two-tailed total of `0.0664` (6.6%). That tail probability shows outcomes as extreme as 140 are uncommon *if* the coin is fair, yet it still does not tell us what values of the coin's head probability are plausible.
+Each tail holds a probability of 0.0332, for a total of 0.0664, just as Blight said. But this number assumes the coin is fair, and it does not tell us which values of the coin's probability of heads are plausible.
 
 ### Exercise 4
 
-Let `x` denote the Belgian euro coin's unknown probability of landing heads when spun on edge. Replace the chunk with a 101-row tibble of equally spaced candidate proportions `x` from `0` to `1` (`0.00, 0.01, ..., 1.00`) and a normalized uniform `prior` giving equal probability to every hypothesis. Render.
+Let `x` be the coin's unknown probability of heads. Replace the code with a tibble of 101 candidate values of `x`, from 0 to 1 in steps of 0.01, and a uniform prior that gives each one equal probability. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -212,7 +212,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-4
 #| echo: false
 learnr2::question(
-  "Let x denote the Belgian euro coin's unknown probability of landing heads when spun on edge. Replace the chunk with a 101-row tibble of equally spaced candidate proportions x from 0 to 1 (0.00, 0.01, ..., 1.00) and a normalized uniform prior giving equal probability to every hypothesis. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Let x be the coin's unknown probability of heads. Replace the code with a tibble of 101 candidate values of x, from 0 to 1 in steps of 0.01, and a uniform prior that gives each one equal probability. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -231,11 +231,11 @@ tibble(
 
 ###
 
-Each of the 101 candidate proportions starts with probability `0.00990` (`1 / 101`), treating a balanced coin (`x = 0.50`) and a heavily lopsided coin (`x = 0.05` or `x = 0.95`) as equally plausible before seeing any spins. Next we multiply this prior by the likelihood of the 250 observed outcomes and normalize to obtain the posterior distribution.
+Each of the 101 candidates starts with probability 1/101, about 0.0099. A uniform prior treats a balanced coin and a badly lopsided one as equally plausible before we see any spins.
 
 ### Exercise 5
 
-Update the uniform grid with the observed 140 heads and 110 tails: compute `likelihood` as `x^140 * (1 - x)^110`, normalize `prior * likelihood` into a `posterior` column, and display the 10 rows from `x = 0.51` through `x = 0.60`. Render.
+Update the uniform prior with the 140 heads and 110 tails, and normalize the result to get the posterior. Show the rows where `x` is between 0.51 and 0.60. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -243,7 +243,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-5
 #| echo: false
 learnr2::question(
-  "Update the uniform grid with the observed 140 heads and 110 tails: compute likelihood as x^140 * (1 - x)^110, normalize prior * likelihood into a posterior column, and display the 10 rows from x = 0.51 through x = 0.60. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Update the uniform prior with the 140 heads and 110 tails, and normalize the result to get the posterior. Show the rows where x is between 0.51 and 0.60. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -265,11 +265,11 @@ tibble(
 
 ###
 
-Multiplying by `x^140 * (1 - x)^110` applies all 250 single-spin likelihood factors (`x` for each head and `1 - x` for each tail) and normalizes once at the end. Even though every raw `likelihood` sits near $10^{-75}$, normalizing turns those tiny products into a clean posterior distribution that peaks at `x = 0.56` (`0.127`), the sample proportion `140 / 250`.
+The likelihood of each candidate is a product of 250 factors: `x` for each head and `1 - x` for each tail. The posterior peaks at 0.56, the sample proportion of 140 heads in 250 spins.
 
 ### Exercise 6
 
-Summarize the full 101-row uniform posterior with five numbers: its maximum a posteriori estimate (`map`), posterior mean (`post_mean`), posterior median (`post_median`, the first `x` where cumulative posterior probability reaches `0.50`), and 90% credible interval bounds (`ci_low` and `ci_high`, the first `x` values where cumulative posterior probability reaches `0.05` and `0.95`). Render.
+Summarize the full uniform posterior with five numbers: the maximum a posteriori (MAP) estimate, the posterior mean, the posterior median, and the two ends of the 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -277,7 +277,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-6
 #| echo: false
 learnr2::question(
-  "Summarize the full 101-row uniform posterior with five numbers: its maximum a posteriori estimate (map), posterior mean (post_mean), posterior median (post_median, the first x where cumulative posterior probability reaches 0.50), and 90% credible interval bounds (ci_low and ci_high, the first x values where cumulative posterior probability reaches 0.05 and 0.95). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Summarize the full uniform posterior with five numbers: the maximum a posteriori (MAP) estimate, the posterior mean, the posterior median, and the two ends of the 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -305,11 +305,11 @@ tibble(
 
 ###
 
-Because the posterior distribution is nearly symmetric around its peak, the MAP (`0.56`), posterior mean (`0.560`), and posterior median (`0.56`) agree to two decimal places. Its central 90% credible interval runs from `0.51` to `0.61`, placing 90% of the posterior probability between 51% and 61% heads.
+A 90% credible interval holds 90% of the posterior probability, here from 0.51 to 0.61. Because the posterior is nearly symmetric, the MAP, mean, and median all round to 0.56.
 
 ### Exercise 7
 
-Even a lopsided coin is unlikely to come up heads 10% or 90% of the time. Replace the chunk with a 101-row tibble comparing the normalized `uniform` prior with a normalized `triangle` prior whose unnormalized weights `tri_weight` ramp linearly from `0` at `x = 0` up to `50` at `x = 0.50` and back down to `0` at `x = 1`, displaying the 7 benchmark rows where `x` equals `0, 0.10, 0.25, 0.50, 0.75, 0.90, 1`. Render.
+Even a lopsided coin is unlikely to land heads 10% or 90% of the time. Replace the code with a tibble comparing the uniform prior to a triangle prior, which peaks at `x = 0.50` and falls in straight lines to 0 at both ends. Show the rows for `x` of 0, 0.10, 0.25, 0.50, 0.75, 0.90, and 1. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -317,7 +317,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-7
 #| echo: false
 learnr2::question(
-  "Even a lopsided coin is unlikely to come up heads 10% or 90% of the time. Replace the chunk with a 101-row tibble comparing the normalized uniform prior with a normalized triangle prior whose unnormalized weights tri_weight ramp linearly from 0 at x = 0 up to 50 at x = 0.50 and back down to 0 at x = 1, displaying the 7 benchmark rows where x equals 0, 0.10, 0.25, 0.50, 0.75, 0.90, 1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Even a lopsided coin is unlikely to land heads 10% or 90% of the time. Replace the code with a tibble comparing the uniform prior to a triangle prior, which peaks at x = 0.50 and falls in straight lines to 0 at both ends. Show the rows for x of 0, 0.10, 0.25, 0.50, 0.75, 0.90, and 1. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -341,11 +341,11 @@ tibble(
 
 ###
 
-The 101 triangle weights sum to `2500`, giving `x = 0.50` prior probability `0.02` (about double the uniform prior's `0.00990`) while trimming `x = 0.10` and `x = 0.90` down to `0.004`. Next we update both priors with the same 250 spins to see how much that disagreement persists in the posterior.
+The triangle prior gives `x = 0.50` a probability of 0.02, about double the uniform prior, and gives `x = 0.10` only 0.004. It says, before any data, that a coin is more likely to be close to fair.
 
 ### Exercise 8
 
-Update both the `"Uniform"` and `"Triangle"` priors with the 140-heads, 110-tails Euro dataset and summarize `map`, `max_prob`, `post_mean`, `post_median`, `ci_low`, and `ci_high` for each prior. Render.
+Update both the uniform and the triangle priors with the 140 heads and 110 tails. For each prior, show the MAP, its probability, the posterior mean and median, and the 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -353,7 +353,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-8
 #| echo: false
 learnr2::question(
-  "Update both the \"Uniform\" and \"Triangle\" priors with the 140-heads, 110-tails Euro dataset and summarize map, max_prob, post_mean, post_median, ci_low, and ci_high for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Update both the uniform and the triangle priors with the 140 heads and 110 tails. For each prior, show the MAP, its probability, the posterior mean and median, and the 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -390,11 +390,11 @@ tibble(
 
 ###
 
-Both priors produce the exact same MAP (`0.56`), posterior median (`0.56`), and 90% credible interval (`0.51` to `0.61`), while their posterior means differ by only `0.002` (`0.560` versus `0.557`). Two analysts who argue heatedly before the experiment over uniform versus triangle priors end up with practically identical estimates once they update on 250 spins.
+The two priors give the same MAP, median, and 90% credible interval, and their posterior means differ by only 0.002. Two analysts who argue over uniform versus triangle priors end up with nearly the same estimates after 250 spins.
 
 ### Exercise 9
 
-Using those same `"Uniform"` and `"Triangle"` posteriors, summarize how posterior probability splits across the fair-coin benchmark: `prob_lt_50` (`x < 0.50`), `prob_at_50` (`x == 0.50`), and `prob_gt_50` (`x > 0.50`) for each prior. Render.
+For each prior, calculate the posterior probability that `x` is below 0.50, exactly 0.50, and above 0.50. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -402,7 +402,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-9
 #| echo: false
 learnr2::question(
-  "Using those same \"Uniform\" and \"Triangle\" posteriors, summarize how posterior probability splits across the fair-coin benchmark: prob_lt_50 (x < 0.50), prob_at_50 (x == 0.50), and prob_gt_50 (x > 0.50) for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For each prior, calculate the posterior probability that x is below 0.50, exactly 0.50, and above 0.50. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -432,11 +432,11 @@ tibble(
 
 ###
 
-Under both priors, almost 96% of the posterior probability (`0.959` and `0.955`) sits strictly above `0.50`, compared with roughly 2% at `0.50` (`0.0210` and `0.0238`) and 2% below it (`0.0196` and `0.0215`). Computing probabilities for a fixed physical constant --- whether a coin's balance or the age of the universe (`13.80` billion years plus or minus `0.02` billion) --- is a hallmark of the Bayesian interpretation of probability.
+Under both priors, about 96% of the posterior probability lies above 0.50. Giving a probability to a fixed physical quantity, such as a coin's balance, is a hallmark of the Bayesian interpretation of probability.
 
 ### Exercise 10
 
-Reshape the `"Uniform"` and `"Triangle"` results into a tidy 202-row tibble with columns `x`, `prior_type`, `prior`, and `posterior`, and print it to check its structure before plotting. Render.
+Replace the code with a tidy tibble of 202 rows, one for each value of `x` under each prior, holding the prior type, the prior, and the posterior. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -444,7 +444,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-euro-problem-10
 #| echo: false
 learnr2::question(
-  "Reshape the \"Uniform\" and \"Triangle\" results into a tidy 202-row tibble with columns x, prior_type, prior, and posterior, and print it to check its structure before plotting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace the code with a tidy tibble of 202 rows, one for each value of x under each prior, holding the prior type, the prior, and the posterior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -469,11 +469,11 @@ tibble(
 
 ###
 
-Stacking the 101 grid points for both priors into 202 rows puts `x`, `posterior`, and `prior_type` in their own columns ready for **[ggplot2](https://ggplot2.tidyverse.org/)**. At `x = 0`, `posterior` is `0` under both priors because a single observed head makes a zero-head coin impossible.
+Stacking the two priors gives each variable its own column, the form that **[ggplot2](https://ggplot2.tidyverse.org/)** expects. At `x = 0` the posterior is 0 under both priors, because a single head rules out a coin that never lands heads.
 
 ### Exercise 11
 
-Replace the printed tibble in that chunk with a line plot of `posterior` against `x`, colored by `prior_type`, with a dashed vertical reference line at `0.50`. Render.
+Replace the code with a line plot of the posterior against `x`, with one line for each prior and a dashed vertical line at 0.50. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -481,7 +481,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: the-euro-problem-11
 #| echo: false
 learnr2::question(
-  "Replace the printed tibble in that chunk with a line plot of posterior against x, colored by prior_type, with a dashed vertical reference line at 0.50. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a line plot of the posterior against x, with one line for each prior and a dashed vertical line at 0.50. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -511,11 +511,11 @@ tibble(
 
 ###
 
-Across the full `0` to `1` range, values below `0.40` and above `0.70` sit flat on the horizontal axis while the `"Triangle"` and `"Uniform"` curves trace almost the same bell above `0.50`. Zooming into the active region around the peak will let readers see both the 90% credible interval and the tiny nudge separating the two curves.
+Both curves lie flat at zero below 0.40 and above 0.70, and they trace almost the same bell just above 0.50. All of the posterior's action happens in a narrow band of `x`.
 
 ### Exercise 12
 
-Improve the posterior plot. Zoom the horizontal axis to `0.35` through `0.75` formatted as percentages, add dotted vertical lines at the 90% credible interval bounds (`0.51` and `0.61`) alongside the dashed line at `0.50`, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the experiment and source. Render.
+Improve the plot. Zoom in on `x` from 0.35 to 0.75, show it as percentages, and add dotted lines at the ends of the credible interval, 0.51 and 0.61. Add a title, a subtitle with the main finding, a caption, axis labels, no legend title, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -523,7 +523,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: the-euro-problem-12
 #| echo: false
 learnr2::question(
-  "Improve the posterior plot. Zoom the horizontal axis to 0.35 through 0.75 formatted as percentages, add dotted vertical lines at the 90% credible interval bounds (0.51 and 0.61) alongside the dashed line at 0.50, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption naming the experiment and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Zoom in on x from 0.35 to 0.75, show it as percentages, and add dotted lines at the ends of the credible interval, 0.51 and 0.61. Add a title, a subtitle with the main finding, a caption, axis labels, no legend title, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -565,9 +565,34 @@ tibble(
 
 ###
 
-Even zoomed in, the `"Triangle"` and `"Uniform"` posteriors never differ by more than `0.0056` at any grid point, and both place 90% of their probability between `51%` and `61%`. Estimating `x` tells us what bias values are plausible, whereas testing whether the data favor a biased model over an exact `x = 0.50` point hypothesis waits until Chapter 10 ("Testing").
+Even zoomed in, the two posteriors never differ by more than 0.0056 at any point. Estimating `x` shows which values are plausible, which is a different question from testing whether the coin is exactly fair.
 
 ### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: the-euro-problem-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the posterior probability of each value of the coin's chance of heads, under a uniform prior and a triangle prior. The two curves nearly overlap. Both peak at 56%, with a 90% credible interval from 51% to 61%.
+
+###
+
+A posterior plot shows the whole distribution of plausible values. The MAP and the credible interval summarize that distribution with just a few numbers.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -578,7 +603,7 @@ Estimate Belgian euro coin proportion under two priors
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: the-euro-problem-13
+#| label: the-euro-problem-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Estimate Belgian euro coin proportion under two priors In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -596,15 +621,15 @@ a7c03f4 Initial commit
 
 ###
 
-In the 101 Bowls problem, choosing a bowl at random makes a uniform prior objective, whereas in the Euro problem the choice of prior is subjective because reasonable people bring different expectations about coins. What makes Bayesian estimation practical is *swamping the priors*: with enough data, observers who start from different priors converge on nearly the same posterior distribution.
+In the Euro problem the choice of prior is subjective, because reasonable people expect different things of coins. With enough data, though, people who start from different priors converge on nearly the same posterior, which is called *swamping the priors*.
 
 ## Swamping the priors and noisy measurements
 
-Computing the likelihood of an entire count at once with the binomial distribution avoids multiplying hundreds of tiny single-spin probabilities and prevents floating-point underflow at large sample sizes. That same binomial likelihood also adapts cleanly when survey respondents or automated sensors report outcomes with known noise, and lets us watch three different priors converge as the spin count grows.
+The binomial distribution computes the likelihood of a whole count at once, without multiplying hundreds of tiny numbers. This section uses it to model noisy measurements and to watch three priors converge as the number of spins grows.
 
 ### Exercise 1
 
-Start a new chunk in `analysis.qmd` that updates the 101-point uniform grid for `140` heads in `250` spins two ways --- using the raw power product `x^140 * (1 - x)^110` (`post_power`) and using the binomial probability of `140` heads in `250` trials at probability `x` (`post_binom`) --- and summarizes `max_like_power`, `max_like_binom`, and `max_post_diff` (the maximum absolute difference between the two posteriors). Render.
+Start a new chunk. Update the uniform prior for 140 heads in 250 spins in two ways: by multiplying one factor for each spin, and with the binomial distribution. Show the largest likelihood from each way and the largest difference between the two posteriors. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -612,7 +637,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-1
 #| echo: false
 learnr2::question(
-  "Start a new chunk in analysis.qmd that updates the 101-point uniform grid for 140 heads in 250 spins two ways --- using the raw power product x^140 * (1 - x)^110 (post_power) and using the binomial probability of 140 heads in 250 trials at probability x (post_binom) --- and summarizes max_like_power, max_like_binom, and max_post_diff (the maximum absolute difference between the two posteriors). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk. Update the uniform prior for 140 heads in 250 spins in two ways: by multiplying one factor for each spin, and with the binomial distribution. Show the largest likelihood from each way and the largest difference between the two posteriors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -639,11 +664,11 @@ tibble(
 
 ###
 
-The binomial coefficient $\binom{250}{140}$ scales the peak likelihood from `3.36e-75` up to `0.0508`, and because that combinatorial factor does not depend on `x`, it cancels out during normalization so the two posteriors agree within `5.55e-17` (machine round-off). At larger sample sizes, keeping likelihoods near `0.05` instead of $10^{-75}$ saves the calculation from collapsing to zero.
+The binomial coefficient raises the peak likelihood from about $10^{-75}$ to 0.0508. It does not depend on `x`, so it cancels when we normalize, and the two posteriors agree to within machine round-off.
 
 ### Exercise 2
 
-Scale the Belgian euro data fivefold to `700` heads and `550` tails in `1250` spins (still 56% heads), and summarize `max_like_power` (`max(x^700 * (1 - x)^550)`), `sum_post_power` (`sum(post_power)`), `map_binom`, and `max_post_binom`. Render.
+Scale the data up fivefold, to 700 heads and 550 tails in 1,250 spins. Show the largest likelihood and the sum of the posterior from multiplying factors, and the MAP and its probability from the binomial distribution. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -651,7 +676,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-2
 #| echo: false
 learnr2::question(
-  "Scale the Belgian euro data fivefold to 700 heads and 550 tails in 1250 spins (still 56% heads), and summarize max_like_power (max(x^700 * (1 - x)^550)), sum_post_power (sum(post_power)), map_binom, and max_post_binom. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Scale the data up fivefold, to 700 heads and 550 tails in 1,250 spins. Show the largest likelihood and the sum of the posterior from multiplying factors, and the MAP and its probability from the binomial distribution. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -679,11 +704,13 @@ tibble(
 
 ###
 
-At `1250` spins, `0.56^700 * 0.44^550` is roughly $10^{-372}$, smaller than the smallest positive double-precision number ($\approx 2.2 \times 10^{-308}$), so `max_like_power` underflows to `0` and dividing `0 / 0` turns `sum_post_power` into `NaN`. Evaluating the binomial distribution internally on the log scale avoids that underflow completely, returning a clean posterior peaking at `map_binom = 0.56` with probability `0.284`.
+At 1,250 spins the product of factors is near $10^{-372}$, too small for a computer to store, so it becomes 0 and the posterior becomes `NaN`. The binomial distribution is computed on the log scale, so it still gives a posterior that peaks at 0.56.
 
 ### Exercise 3
 
-To reduce [social desirability bias](https://en.wikipedia.org/wiki/Social_desirability_bias) when surveying `100` people about tax cheating, [randomized response](https://en.wikipedia.org/wiki/Randomized_response) asks each respondent to flip a fair coin in private: heads means answer `"YES"`, and tails means honestly answer whether they cheat on their taxes. For a true cheating proportion `x`, a respondent says `"YES"` with probability `0.5 + x / 2`. Using a uniform prior over `x` from `0` to `1` and `80` `"YES"` responses out of `100`, summarize `map`, `max_prob`, `post_mean`, `ci_low`, and `ci_high` (90% credible interval). Render.
+To reduce [social desirability bias](https://en.wikipedia.org/wiki/Social_desirability_bias), a survey of 100 people about tax cheating uses [randomized response](https://en.wikipedia.org/wiki/Randomized_response). Each person flips a fair coin in private, then answers "YES" on heads, or answers honestly on tails.
+
+With a uniform prior, estimate the true share of cheaters from 80 "YES" answers. Show the MAP, its probability, the posterior mean, and the 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -691,7 +718,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-3
 #| echo: false
 learnr2::question(
-  "To reduce social desirability bias when surveying 100 people about tax cheating, randomized response asks each respondent to flip a fair coin in private: heads means answer \"YES\", and tails means honestly answer whether they cheat on their taxes. For a true cheating proportion x, a respondent says \"YES\" with probability 0.5 + x / 2. Using a uniform prior over x from 0 to 1 and 80 \"YES\" responses out of 100, summarize map, max_prob, post_mean, ci_low, and ci_high (90% credible interval). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "To reduce social desirability bias, a survey of 100 people about tax cheating uses randomized response. Each person flips a fair coin in private, then answers \"YES\" on heads, or answers honestly on tails. With a uniform prior, estimate the true share of cheaters from 80 \"YES\" answers. Show the MAP, its probability, the posterior mean, and the 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -721,11 +748,11 @@ tibble(
 
 ###
 
-Because half of all respondents flip heads and answer `"YES"` automatically (~50 people), the remaining ~30 `"YES"` answers come from the ~50 people who flipped tails, placing the MAP at `0.6` (`30 / 50`) and the posterior mean at `0.588`. Protecting individual privacy with coin-flip noise comes at a statistical price: the 90% credible interval spans 26 percentage points from `0.45` to `0.71`.
+About half the people say "YES" because of their coin, so the other 30 "YES" answers come from about 50 honest ones, which puts the MAP at 0.6. Privacy has a statistical price, a wide credible interval.
 
 ### Exercise 4
 
-Now suppose an automated coin-spinning machine uses computer vision that misclassifies actual heads as tails (and actual tails as heads) with probability `y = 0.2`, so a coin with true head probability `x` is reported as heads with probability `(1 - y) * x + y * (1 - x)`. Update a uniform prior over `x` when the machine reports `140` heads in `250` spins at `y = 0.2`, and display the 10 rows from `x = 0.55` through `x = 0.64`. Render.
+Now suppose a machine records the spins. It reports a head as a tail, or a tail as a head, with probability `y`, here 0.2. Update a uniform prior with 140 reported heads in 250 spins, and show the rows where `x` is between 0.55 and 0.64. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -733,7 +760,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-4
 #| echo: false
 learnr2::question(
-  "Now suppose an automated coin-spinning machine uses computer vision that misclassifies actual heads as tails (and actual tails as heads) with probability y = 0.2, so a coin with true head probability x is reported as heads with probability (1 - y) * x + y * (1 - x). Update a uniform prior over x when the machine reports 140 heads in 250 spins at y = 0.2, and display the 10 rows from x = 0.55 through x = 0.64. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now suppose a machine records the spins. It reports a head as a tail, or a tail as a head, with probability y, here 0.2. Update a uniform prior with 140 reported heads in 250 spins, and show the rows where x is between 0.55 and 0.64. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -756,11 +783,11 @@ tibble(
 
 ###
 
-At `y = 0.2`, posterior probability peaks not at `0.56` (`0.0572`) but higher at `x = 0.6` (`0.0765`), where `p_reported` equals `0.8 * 0.60 + 0.2 * 0.40 = 0.56` (`140 / 250`). Because symmetric sensor errors pull reported rates toward 50%, observing 56% reported heads implies the coin's true bias is further from 50% than the raw count suggests.
+The posterior now peaks at `x = 0.6`, not 0.56, because the machine would report a coin with that bias as heads 56% of the time. Symmetric errors pull reported rates toward 50%, so the true bias is farther from 50% than the raw count suggests.
 
 ### Exercise 5
 
-Compare that noisy-machine update across three error rates --- `y = 0.0`, `y = 0.2`, and `y = 0.4` --- for `140` reported heads in `250` spins under a uniform prior, summarizing `map`, `max_prob`, `post_mean`, `ci_low`, `ci_high`, and `ci_width` (`ci_high - ci_low`) for each `y`. Render.
+Compare the posteriors for three error rates, `y` of 0, 0.2, and 0.4, with the same 140 reported heads in 250 spins. For each, show the MAP, its probability, the posterior mean, and the 90% credible interval and its width. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -768,7 +795,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-5
 #| echo: false
 learnr2::question(
-  "Compare that noisy-machine update across three error rates --- y = 0.0, y = 0.2, and y = 0.4 --- for 140 reported heads in 250 spins under a uniform prior, summarizing map, max_prob, post_mean, ci_low, ci_high, and ci_width (ci_high - ci_low) for each y. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Compare the posteriors for three error rates, y of 0, 0.2, and 0.4, with the same 140 reported heads in 250 spins. For each, show the MAP, its probability, the posterior mean, and the 90% credible interval and its width. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -803,11 +830,11 @@ expand_grid(
 
 ###
 
-As the misclassification rate climbs from `0` to `0.2` to `0.4`, the MAP jumps from `0.56` to `0.6` to `0.8` (`0.6 * 0.8 + 0.4 * 0.2 = 0.56`), while the 90% credible interval width balloons more than fourfold from `0.1` (`0.51` to `0.61`) to `0.44` (`0.53` to `0.97`). At `y = 0.50`, `p_reported` would equal `0.50` for every `x`, erasing all information from the data and leaving the uniform prior unchanged.
+As the error rate rises from 0 to 0.4, the MAP moves from 0.56 to 0.8, and the credible interval grows more than fourfold. At an error rate of 0.5, the reports would carry no information about the coin at all.
 
 ### Exercise 6
 
-Another way Chapter 4 builds an informative prior is by updating a uniform grid with imaginary background trials. Construct three normalized priors on `x` (`0` to `1`) --- `"Uniform"`, `"Triangle"`, and `"Concentrated"` (proportional to the binomial likelihood of `25` heads in `50` spins) --- and summarize `max_prob` along with the 5th and 95th prior percentiles (`prior_low` and `prior_high`) for each prior. Render.
+Another way to build an informative prior is to update a uniform prior with imaginary data. Make three priors on `x`: uniform, triangle, and a concentrated one in proportion to the binomial likelihood of 25 heads in 50 spins. For each, show its largest probability and its 5th and 95th percentiles. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -815,7 +842,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-6
 #| echo: false
 learnr2::question(
-  "Another way Chapter 4 builds an informative prior is by updating a uniform grid with imaginary background trials. Construct three normalized priors on x (0 to 1) --- \"Uniform\", \"Triangle\", and \"Concentrated\" (proportional to the binomial likelihood of 25 heads in 50 spins) --- and summarize max_prob along with the 5th and 95th prior percentiles (prior_low and prior_high) for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Another way to build an informative prior is to update a uniform prior with imaginary data. Make three priors on x: uniform, triangle, and a concentrated one in proportion to the binomial likelihood of 25 heads in 50 spins. For each, show its largest probability and its 5th and 95th percentiles. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -845,11 +872,11 @@ tibble(
 
 ###
 
-Before any real coin spins arrive, the central 90% prior range shrinks from `0.05`--`0.95` under `"Uniform"` to `0.16`--`0.84` under `"Triangle"` and `0.39`--`0.61` under `"Concentrated"`, whose peak at `0.50` (`0.0573`) is nearly six times taller than `"Uniform"` (`0.00990`). Starting from 50 imaginary spins gives `"Concentrated"` strong initial skepticism against large departures from a balanced coin.
+Before any real spins, the concentrated prior puts 90% of its probability between 0.39 and 0.61. Fifty imaginary spins make it skeptical of any coin that is far from fair.
 
 ### Exercise 7
 
-Test how much those three priors still disagree after a small experiment of `25` spins yielding `14` heads (56% heads), summarizing `map`, `max_prob`, `post_mean`, `ci_low`, and `ci_high` for each prior. Render.
+Update all three priors with a small experiment: 14 heads in 25 spins. For each prior, show the MAP, its probability, the posterior mean, and the 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -857,7 +884,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-7
 #| echo: false
 learnr2::question(
-  "Test how much those three priors still disagree after a small experiment of 25 spins yielding 14 heads (56% heads), summarizing map, max_prob, post_mean, ci_low, and ci_high for each prior. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Update all three priors with a small experiment: 14 heads in 25 spins. For each prior, show the MAP, its probability, the posterior mean, and the 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -894,11 +921,11 @@ tibble(
 
 ###
 
-With only 25 spins, the three priors yield visibly distinct MAP estimates (`0.56`, `0.54`, and `0.52`) and posterior means (`0.556`, `0.546`, and `0.519`). Because `"Concentrated"` brings 50 imaginary spins of prior weight (`25` heads) to only 25 real spins (`14` heads), its posterior pulls two-thirds of the way back toward `0.50` (`39 / 75 = 0.52`).
+With only 25 spins, the MAP ranges from 0.56 under the uniform prior to 0.52 under the concentrated one. Fifty imaginary spins outweigh 25 real ones, so the concentrated posterior stays close to 0.50.
 
 ### Exercise 8
 
-Expand that comparison across four sample sizes that all observe 56% heads --- `n = 25` (`k = 14`), `n = 100` (`k = 56`), `n = 250` (`k = 140`), and `n = 1250` (`k = 700`) --- and summarize `mean_uniform`, `mean_triangle`, `mean_concentrated`, and `mean_spread` (`mean_uniform - mean_concentrated`) for each `(n, k)`. Render.
+Repeat the update at four sample sizes that all show 56% heads: 14 heads in 25 spins, 56 in 100, 140 in 250, and 700 in 1,250. For each, show the posterior mean under each prior and the gap between the uniform and concentrated means. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -906,7 +933,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: swamping-the-priors-and-noisy-measurements-8
 #| echo: false
 learnr2::question(
-  "Expand that comparison across four sample sizes that all observe 56% heads --- n = 25 (k = 14), n = 100 (k = 56), n = 250 (k = 140), and n = 1250 (k = 700) --- and summarize mean_uniform, mean_triangle, mean_concentrated, and mean_spread (mean_uniform - mean_concentrated) for each (n, k). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Repeat the update at four sample sizes that all show 56% heads: 14 heads in 25 spins, 56 in 100, 140 in 250, and 700 in 1,250. For each, show the posterior mean under each prior and the gap between the uniform and concentrated means. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -945,19 +972,44 @@ expand_grid(
 
 ###
 
-As `n` grows from `25` to `100` to `250` to `1250`, the gap `mean_spread` between the flattest and most skeptical priors shrinks from `0.0361` (3.6 percentage points) to `0.0193`, `0.00985`, and finally `0.00230` (0.23 percentage points). Even a prior worth 50 imaginary spins is swamped once hundreds of real observations accumulate.
+As the sample grows from 25 to 1,250 spins, the gap between the uniform and concentrated means shrinks from 3.6 to 0.23 percentage points. Even a prior worth 50 imaginary spins is swamped once hundreds of real spins arrive.
 
 ### Exercise 9
 
-On that same four-sample-size grid, summarize how posterior uncertainty narrows as `n` grows: compute the posterior standard deviations (`sd_uniform` and `sd_concentrated`) and 90% credible interval widths (`ci_width_uniform` and `ci_width_concentrated`) for each `(n, k)`. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what does it mean to swamp the priors?
 
 ```{r}
 #| label: swamping-the-priors-and-noisy-measurements-9
 #| echo: false
 learnr2::question(
-  "On that same four-sample-size grid, summarize how posterior uncertainty narrows as n grows: compute the posterior standard deviations (sd_uniform and sd_concentrated) and 90% credible interval widths (ci_width_uniform and ci_width_concentrated) for each (n, k). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what does it mean to swamp the priors?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+Swamping the priors means that, with enough data, people who start from different priors end up with nearly the same posterior. The data outweigh the prior.
+
+###
+
+A prior built from 50 imaginary spins counts like 50 real ones. Against 1,250 real spins, it carries little weight.
+
+### Exercise 10
+
+On the same four sample sizes, show how the uncertainty shrinks: the posterior standard deviation and the width of the 90% credible interval, under the uniform and the concentrated priors. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: swamping-the-priors-and-noisy-measurements-10
+#| echo: false
+learnr2::question(
+  "On the same four sample sizes, show how the uncertainty shrinks: the posterior standard deviation and the width of the 90% credible interval, under the uniform and the concentrated priors. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -966,7 +1018,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-9-answer
+#| label: swamping-the-priors-and-noisy-measurements-10-answer
 #| echo: true
 expand_grid(
   tibble(
@@ -994,19 +1046,19 @@ expand_grid(
 
 ###
 
-Quadrupling `n` from `25` to `100` nearly halves `sd_uniform` from `0.0939` to `0.0489`, and multiplying `n` by 50 (from `25` to `1250`) shrinks it by about $\sqrt{50} \approx 7.1$ down to `0.0140`. By `n = 250` and `n = 1250`, both priors share identical 90% interval widths of `0.1` and `0.0400`.
+Going from 25 to 100 spins nearly halves the standard deviation of the uniform posterior. Uncertainty shrinks with the square root of the sample size, so 50 times the data gives about one-seventh the spread.
 
-### Exercise 10
+### Exercise 11
 
-Reshape the four-sample-size, three-prior grid into a tidy 1,212-row tibble with columns `sample_label` (ordered `"25 spins (14 heads)"`, `"100 spins (56 heads)"`, `"250 spins (140 heads)"`, `"1,250 spins (700 heads)"`), `x`, `prior_type` (ordered `"Uniform"`, `"Triangle"`, `"Concentrated"`), and `posterior`, then print it before plotting. Render.
+Reshape the results into a tidy tibble with one row for each value of `x`, prior, and sample size, 1,212 rows in all. Order the sample sizes from smallest to largest, and the priors from flattest to most concentrated. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-10
+#| label: swamping-the-priors-and-noisy-measurements-11
 #| echo: false
 learnr2::question(
-  "Reshape the four-sample-size, three-prior grid into a tidy 1,212-row tibble with columns sample_label (ordered \"25 spins (14 heads)\", \"100 spins (56 heads)\", \"250 spins (140 heads)\", \"1,250 spins (700 heads)\"), x, prior_type (ordered \"Uniform\", \"Triangle\", \"Concentrated\"), and posterior, then print it before plotting. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Reshape the results into a tidy tibble with one row for each value of x, prior, and sample size, 1,212 rows in all. Order the sample sizes from smallest to largest, and the priors from flattest to most concentrated. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1015,7 +1067,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-10-answer
+#| label: swamping-the-priors-and-noisy-measurements-11-answer
 #| echo: true
 expand_grid(
   tibble(
@@ -1048,19 +1100,19 @@ expand_grid(
 
 ###
 
-Locking both `sample_label` and `prior_type` as ordered factors ensures that panels progress from `25` to `1,250` spins and legend entries stay ordered from least to most concentrated prior rather than sorting alphabetically (`"1,250"` before `"25"`). With `4 * 3 * 101 = 1,212` rows in place, we can facet across sample sizes to see prior sensitivity and convergence together.
+Storing the sample size and the prior as ordered factors keeps the panels and the legend in a sensible order. Alphabetical order would put "1,250 spins" before "25 spins".
 
-### Exercise 11
+### Exercise 12
 
-Replace the printed tibble in that chunk with a 2-by-2 faceted line plot of `posterior` against `x`, colored by `prior_type` and faceted by `sample_label` with free vertical scales so each panel fills its frame. Render.
+Replace the code with a line plot of the posterior against `x`, with one line for each prior and one panel for each sample size. Give each panel its own vertical scale. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-11
+#| label: swamping-the-priors-and-noisy-measurements-12
 #| echo: false
 learnr2::question(
-  "Replace the printed tibble in that chunk with a 2-by-2 faceted line plot of posterior against x, colored by prior_type and faceted by sample_label with free vertical scales so each panel fills its frame. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the code with a line plot of the posterior against x, with one line for each prior and one panel for each sample size. Give each panel its own vertical scale. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1071,7 +1123,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-11-answer
+#| label: swamping-the-priors-and-noisy-measurements-12-answer
 #| echo: true
 #| fig-alt: "Four-panel faceted line chart of posterior probability against head proportion x from 0 to 1 for Uniform, Triangle, and Concentrated priors across 25, 100, 250, and 1,250 spins, with free y-axis scales. In the 25-spin panel the Concentrated curve peaks much taller and further left near 0.52 than Uniform at 0.56, whereas across 100, 250, and 1,250 spins all three curves narrow and merge into a single spike at 0.56."
 expand_grid(
@@ -1107,19 +1159,19 @@ expand_grid(
 
 ###
 
-Free vertical scales keep the `25`-spin panel (`0.07` peak) from being squashed flat beside the `1,250`-spin panel (`0.28` peak), revealing both changes at once: the three colored curves pull together onto `0.56` and simultaneously tighten into a sharp spike. Because almost every panel is flat outside `0.30` to `0.80`, zooming the horizontal axis will make the small-sample disagreement and large-sample convergence much easier to read.
+Free vertical scales keep the 25-spin panel, which peaks near 0.07, from being squashed beside the 1,250-spin panel, which peaks near 0.28. As the sample grows, the three curves move together onto 0.56 and tighten into a spike.
 
-### Exercise 12
+### Exercise 13
 
-Improve the faceted convergence plot. Zoom the horizontal axis to `0.30` through `0.80` formatted as percentages, add a dashed vertical reference line at the `0.56` sample proportion, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption describing the priors and sample proportion. Render.
+Improve the plot. Zoom in on `x` from 0.30 to 0.80, show it as percentages, and add a dashed line at the sample proportion, 0.56. Add a title, a subtitle with the main finding, a caption, axis labels, no legend title, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-12
+#| label: swamping-the-priors-and-noisy-measurements-13
 #| echo: false
 learnr2::question(
-  "Improve the faceted convergence plot. Zoom the horizontal axis to 0.30 through 0.80 formatted as percentages, add a dashed vertical reference line at the 0.56 sample proportion, drop the legend title, give it a minimal theme, and add a title, axis labels, a subtitle stating the main finding, and a caption describing the priors and sample proportion. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Zoom in on x from 0.30 to 0.80, show it as percentages, and add a dashed line at the sample proportion, 0.56. Add a title, a subtitle with the main finding, a caption, axis labels, no legend title, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1130,7 +1182,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: swamping-the-priors-and-noisy-measurements-12-answer
+#| label: swamping-the-priors-and-noisy-measurements-13-answer
 #| echo: true
 #| fig-alt: "Four-panel faceted line chart of posterior probability across head proportions from 30% to 80% for Uniform, Triangle, and Concentrated priors at 25, 100, 250, and 1,250 spins (each with 56% heads), with a dashed vertical line at 56%. Prior choice shifts the peak from 52% to 56% at 25 spins, shrinks to a 1-point difference at 250 spins, and vanishes into a single narrow spike at 56% by 1,250 spins."
 expand_grid(
@@ -1178,15 +1230,38 @@ expand_grid(
 
 ###
 
-At `25` spins, the `"Concentrated"` curve still peaks four percentage points left of the dashed `56%` line (`52%`), whereas by `250` spins its peak reaches `55%` and by `1,250` spins all three curves stack virtually line-for-line at `56%` inside a tight `54%`--`58%` 90% interval. Priors matter most when data are scarce or measurements are noisy, and fade gracefully once informative data accumulate.
+At 25 spins the concentrated curve peaks at 52%, but by 1,250 spins all three curves sit on 56%. Priors matter most when data are scarce or measurements are noisy.
+
+### Exercise 14
+
+Describe what this graphic shows.
+
+```{r}
+#| label: swamping-the-priors-and-noisy-measurements-14
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the posterior under three priors at four sample sizes, each with 56% heads. At 25 spins the priors disagree, but as the number of spins grows the three curves merge into one narrow spike at 56%.
+
+###
+
+Each panel has its own vertical scale. Compare the shapes and positions of the curves across panels, not their heights.
 
 ## Summary
 
-This tutorial covered [Chapter 4: Estimating Proportions](https://allendowney.github.io/ThinkBayes2/chap04.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to check extreme coin-spin counts with the binomial distribution, estimate an unknown proportion across a discrete grid under uniform and triangle priors, summarize a posterior distribution with its MAP, mean, median, and credible interval, and test how growing sample sizes and noisy measurements reshape posterior beliefs.
+This tutorial covered [Chapter 4: Estimating Proportions](https://allendowney.github.io/ThinkBayes2/chap04.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You estimated a coin's probability of heads with Bayes's Theorem, and saw different priors converge on nearly the same posterior as the data grew.
 
-Given 140 heads in 250 spins of a Belgian one-euro coin, updating different priors with the same data produced nearly the same posterior distribution, showing that when people start with different beliefs and see the same evidence, their beliefs tend to converge. Evaluating the binomial distribution directly made those updates efficient and immune to floating-point underflow, while contrasting mechanical applications of Bayes's Theorem, as in the 101 Bowls problem, with Bayesian statistics over fixed but unknown physical quantities.
-
-For David MacKay's original presentation of the Euro problem, read Chapter 3 of [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/mackay/itila/). For the history of subjective priors and Bayesian probability, see Sharon Bertsch McGrayne's [*The Theory That Would Not Die*](https://yalebooks.yale.edu/book/9780300188226/theory-would-not-die/).
+For MacKay's original Euro problem, read Chapter 3 of [*Information Theory, Inference, and Learning Algorithms*](https://www.inference.org.uk/mackay/itila/). For the history of Bayesian probability, see Sharon Bertsch McGrayne's [*The Theory That Would Not Die*](https://yalebooks.yale.edu/book/9780300188226/theory-would-not-die/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1214,7 +1289,7 @@ https://github.com/your-github-username/estimating-proportions/blob/main/analysi
 
 ###
 
-Whenever someone criticizes a Bayesian analysis for using a subjective prior, checking posterior sensitivity across two or three plausible priors --- just as your two plots do --- turns a philosophical debate into an empirical check.
+Checking how much the posterior changes across two or three plausible priors, as your two plots do, turns a debate about subjective priors into an empirical check.
 
 ### Exercise 2
 
@@ -1244,7 +1319,7 @@ https://your-github-username.github.io/estimating-proportions/
 
 ###
 
-Estimating a continuous proportion on a bounded `0` to `1` grid sets up the companion problem of estimating an unknown integer count --- such as locomotives, tanks, or population size --- where the upper bound of the grid is itself part of the prior choice.
+A proportion lives on a grid bounded by 0 and 1. An unknown count, such as the number of locomotives a railroad owns, needs a grid whose upper bound is itself part of the prior.
 
 ## Your Answers
 

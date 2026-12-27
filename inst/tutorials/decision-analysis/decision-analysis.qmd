@@ -48,7 +48,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 9: Decision Analysis](https://allendowney.github.io/ThinkBayes2/chap09.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate smooth prior distributions from historical data with kernel density estimation, update them with a normal error model for a contestant's price guess, and use the full posterior distribution to choose bids that maximize either the probability of winning or expected dollar gain.
+This tutorial covers [Chapter 9: Decision Analysis](https://allendowney.github.io/ThinkBayes2/chap09.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn to build a prior from past data, update it with a contestant's guess, and use the posterior to choose the best bid. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -86,7 +86,7 @@ analysis_files
 
 ###
 
-On November 1, 2007, contestants named Letia and Nathaniel competed in "The Showcase" on the television game show *The Price Is Right*, where the player who comes closest to the actual price of a prize package without going over wins it. Nathaniel bid \$26,000 on a \$25,347 Showcase and lost by going over, while Letia bid \$21,500 on a \$21,578 Showcase and won both Showcases because her bid came within \$250 of the actual price.
+In The Showcase on *The Price Is Right*, the contestant who comes closest to the price of a prize package without going over wins it. A bid within \$250 of the price wins both Showcases.
 
 ### Exercise 2
 
@@ -114,7 +114,7 @@ library(scales)
 
 ###
 
-For a Bayesian thinker, The Showcase raises three connected questions: what prior beliefs a contestant should hold before seeing the prizes, how to update those beliefs after estimating the prizes' value, and what to bid given the resulting posterior distribution. Answering that third question is Bayesian [decision analysis](https://en.wikipedia.org/wiki/Decision_analysis).
+For a Bayesian, The Showcase raises three questions: what to believe before seeing the prizes, how to update after seeing them, and what to bid. Answering the third is [decision analysis](https://en.wikipedia.org/wiki/Decision_analysis).
 
 ### Exercise 3
 
@@ -150,11 +150,11 @@ Fans of the show compiled [season-by-season Showcase summaries](https://web.arch
 
 ## Estimating Showcase values
 
-Before seeing a single prize, historical episodes tell us which Showcase totals are typical and how accurately contestants estimate them. Combining a kernel density prior with a normal error likelihood turns a contestant's rough dollar guess into a full posterior distribution over the Showcase's true price.
+Past episodes tell us which Showcase prices are typical and how accurately contestants guess them. We combine the two to turn a contestant's guess into a posterior distribution for the price.
 
 ### Exercise 1
 
-Add a chunk that reads `data/showcases.2011.csv` with `read_csv()`, passing `name_repair = "unique_quiet"` and `show_col_types = FALSE`, and selects the first five columns so you can inspect the raw layout. Render.
+Add a chunk that reads `data/showcases.2011.csv`, with no messages about column names or types, and prints its first five columns. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -162,7 +162,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-1
 #| echo: false
 learnr2::question(
-  "Add a chunk that reads data/showcases.2011.csv with read_csv(), passing name_repair = \"unique_quiet\" and show_col_types = FALSE, and selects the first five columns so you can inspect the raw layout. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads data/showcases.2011.csv, with no messages about column names or types, and prints its first five columns. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -179,11 +179,11 @@ read_csv("data/showcases.2011.csv", name_repair = "unique_quiet", show_col_types
 
 ###
 
-The spreadsheet is stored sideways: each air date is a column, row 1 holds episode production codes like `"5631K"`, blank separator rows hold `NA`, and `Difference 1` (`8969` on September 19) is recorded as `Showcase 1` minus `Bid 1` (`50969 - 42000`).
+The file is stored sideways: each air date is a column, and blank separator rows hold `NA`. Its `Difference 1` is `Showcase 1` minus `Bid 1`, such as 50969 - 42000 = 8969 on September 19.
 
 ### Exercise 2
 
-Replace that chunk with a helper function `read_showcases(path)` that reads a Showcase CSV, renames column 1 to `metric`, drops `NA` rows with `drop_na()`, reshapes dates down rows with `pivot_longer()` and numeric values, and spreads `metric` into columns with `pivot_wider()`. Bind the 2011 and 2012 seasons into `showcases` with `bind_rows(.id = "season")`, add `diff_1 = \`Bid 1\` - \`Showcase 1\`` and `diff_2 = \`Bid 2\` - \`Showcase 2\`` so overbids are positive, and print `count(showcases, season)`. Render.
+Replace that code with a function, `read_showcases()`, that turns one file into a tibble with one row per episode. Use it to combine both seasons into `showcases`. Add `diff_1` and `diff_2`, each bid minus its Showcase price, and count the episodes in each season. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -191,7 +191,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-2
 #| echo: false
 learnr2::question(
-  "Replace that chunk with a helper function read_showcases(path) that reads a Showcase CSV, renames column 1 to metric, drops NA rows with drop_na(), reshapes dates down rows with pivot_longer() and numeric values, and spreads metric into columns with pivot_wider(). Bind the 2011 and 2012 seasons into showcases with bind_rows(.id = \"season\"), add diff_1 = `Bid 1` - `Showcase 1` and diff_2 = `Bid 2` - `Showcase 2` so overbids are positive, and print count(showcases, season). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that code with a function, read_showcases(), that turns one file into a tibble with one row per episode. Use it to combine both seasons into showcases. Add diff_1 and diff_2, each bid minus its Showcase price, and count the episodes in each season. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -224,13 +224,15 @@ showcases <- bind_rows(
 count(showcases, season)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Combining 191 episodes from 2011 with 122 episodes from 2012 yields 313 complete episodes with zero missing values. Defining `diff_1` and `diff_2` as bid minus actual price flips the raw `Difference` sign so negative numbers represent underbidding and positive numbers represent going over.
+The two seasons give 313 episodes, 191 from 2011 and 122 from 2012. Defining each difference as bid minus price makes an overbid positive, the opposite of the file's `Difference` rows.
 
 ### Exercise 3
 
-Delete `count(showcases, season)` from the data chunk so `showcases` is built silently. Start a new chunk that summarizes `Showcase 1` and `Showcase 2` across all 313 episodes by their mean, standard deviation, minimum, and maximum, all rounded to whole dollars. Render.
+Remove the count from the data chunk, so that it builds `showcases` without printing. Start a new chunk that shows the mean, standard deviation, minimum, and maximum of each Showcase's price, in whole dollars. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -238,7 +240,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-3
 #| echo: false
 learnr2::question(
-  "Delete count(showcases, season) from the data chunk so showcases is built silently. Start a new chunk that summarizes Showcase 1 and Showcase 2 across all 313 episodes by their mean, standard deviation, minimum, and maximum, all rounded to whole dollars. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the count from the data chunk, so that it builds showcases without printing. Start a new chunk that shows the mean, standard deviation, minimum, and maximum of each Showcase's price, in whole dollars. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -264,11 +266,11 @@ showcases |>
 
 ###
 
-`Showcase 1` averages \$30,299 (SD \$7,146, range \$19,563 to \$58,342) and `Showcase 2` averages \$31,048 (SD \$8,293, range \$18,349 to \$71,628). Neither Showcase in 313 episodes ever cost less than \$18,349, giving contestants strong prior bounds before seeing any prizes.
+Showcase 1 averages \$30,299 and Showcase 2 averages \$31,048. In 313 episodes neither Showcase ever cost less than \$18,349, which a contestant knows before seeing any prizes.
 
 ### Exercise 4
 
-Kernel density estimation (KDE) uses the 313 historical prices to estimate a smooth prior distribution over hypothetical prices. Start a new chunk (or replace the summary chunk) that runs `density()` from **[stats](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/00Index.html)** on `Showcase 1` and `Showcase 2` over `from = 0, to = 80000, n = 81` (every \$1,000 from \$0 to \$80,000), normalizes each `y` vector to sum to `1` in a tibble `priors` (`price`, `prior_1`, `prior_2`), and prints each prior's mean (whole dollars) and mode. Render.
+Replace that code with a smooth estimate of the distribution of each Showcase's price, on 81 points from \$0 to \$80,000, normalized to sum to 1. Store it in `priors`, and show each prior's mean and mode. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -276,7 +278,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-4
 #| echo: false
 learnr2::question(
-  "Kernel density estimation (KDE) uses the 313 historical prices to estimate a smooth prior distribution over hypothetical prices. Start a new chunk (or replace the summary chunk) that runs density() from stats on Showcase 1 and Showcase 2 over from = 0, to = 80000, n = 81 (every $1,000 from $0 to $80,000), normalizes each y vector to sum to 1 in a tibble priors (price, prior_1, prior_2), and prints each prior's mean (whole dollars) and mode. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that code with a smooth estimate of the distribution of each Showcase's price, on 81 points from $0 to $80,000, normalized to sum to 1. Store it in priors, and show each prior's mean and mode. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -307,11 +309,11 @@ priors |>
 
 ###
 
-Both normalized KDE priors peak at \$28,000 (`0.0610` probability mass for Showcase 1 and `0.0546` for Showcase 2), while occasional luxury Showcases above \$50,000 pull their prior means up to \$30,299 and \$31,048, matching the raw sample means to the dollar.
+*Kernel density estimation* (KDE) turns the 313 past prices into a smooth prior. Both priors peak at \$28,000, but rare luxury Showcases above \$50,000 pull their means up to \$30,299 and \$31,048.
 
 ### Exercise 5
 
-To update these priors, we model each contestant as a price-guessing instrument whose error characteristics can be estimated from historical bids. Delete the `priors |> summarize(...)` display so `priors` is created silently, and start a new chunk that summarizes `diff_1` and `diff_2` in `showcases` by their mean (whole dollars), standard deviation (whole dollars), and overbid fraction (`mean(diff > 0)`, rounded to 3 decimals). Render.
+Remove the summary of `priors`, so that it is created without printing. Start a new chunk that shows the mean and standard deviation of `diff_1` and `diff_2`, in whole dollars, and the fraction of bids that went over. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -319,7 +321,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-5
 #| echo: false
 learnr2::question(
-  "To update these priors, we model each contestant as a price-guessing instrument whose error characteristics can be estimated from historical bids. Delete the priors |> summarize(...) display so priors is created silently, and start a new chunk that summarizes diff_1 and diff_2 in showcases by their mean (whole dollars), standard deviation (whole dollars), and overbid fraction (mean(diff > 0), rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the summary of priors, so that it is created without printing. Start a new chunk that shows the mean and standard deviation of diff_1 and diff_2, in whole dollars, and the fraction of bids that went over. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -343,11 +345,11 @@ showcases |>
 
 ###
 
-Contestants underbid on average by \$4,116 on Showcase 1 and \$3,676 on Showcase 2 to guard against going over, yet their differences have standard deviations of \$6,900 and \$6,886, so `24.6%` and `29.1%` still overbid. Following the chapter, we assume contestants' unstated price guesses are unbiased on average (mean error \$0) with standard deviations equal to those observed spreads (`sd(diff_1)` and `sd(diff_2)`).
+Contestants underbid on average, yet 24.6% and 29.1% of bids still go over. Following the chapter, we model a guess as unbiased, with an error whose standard deviation matches these spreads, about \$6,900.
 
 ### Exercise 6
 
-Under that normal error model, `dnorm(error, mean = 0, sd = sd(showcases$diff_1))` evaluates the probability density of `error = guess - price`. Replace the previous summary chunk with a tibble evaluating `dnorm()` for Player 1 at `error = c(-100, -5000, -10000)`, along with each density's ratio to the density at `-100` (rounded to 3 decimals). Render.
+Replace that code with a table of the normal density of Player 1's guessing error at -100, -5,000, and -10,000 dollars, with a mean of 0 and the standard deviation of `diff_1`. Show each density's ratio to the density at -100. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -355,7 +357,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-6
 #| echo: false
 learnr2::question(
-  "Under that normal error model, dnorm(error, mean = 0, sd = sd(showcases$diff_1)) evaluates the probability density of error = guess - price. Replace the previous summary chunk with a tibble evaluating dnorm() for Player 1 at error = c(-100, -5000, -10000), along with each density's ratio to the density at -100 (rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that code with a table of the normal density of Player 1's guessing error at -100, -5,000, and -10,000 dollars, with a mean of 0 and the standard deviation of diff_1. Show each density's ratio to the density at -100. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -375,11 +377,11 @@ tibble(error = c(-100, -5000, -10000)) |>
 
 ###
 
-By itself, `5.78e-05` at `error = -100` is a probability density per dollar rather than a probability. Because densities are proportional to probabilities over equal grid steps, their ratios work directly as Bayesian likelihoods: missing the true price by \$5,000 is `0.769` times as likely as missing by \$100, and missing by \$10,000 is `0.350` times as likely.
+A density is not a probability, but ratios of densities work as likelihoods. Missing the price by \$5,000 is 0.769 times as likely as missing it by \$100.
 
 ### Exercise 7
 
-Suppose Player 1 guesses \$23,000 for Showcase 1 and Player 2 guesses \$38,000 for Showcase 2. Replace that chunk with code that saves `sd_err_1 <- sd(showcases$diff_1)` and `sd_err_2 <- sd(showcases$diff_2)`, updates `priors` into `posteriors` (`post_1` and `post_2`) via `dnorm(guess - price, mean = 0, sd = sd_err)`, and summarizes both players' prior mean, posterior mean, posterior SD (all whole dollars), and 90% credible interval (`cumsum(post)` reaching `0.05` and `0.95`). Render.
+Player 1 guesses \$23,000 for Showcase 1, and Player 2 guesses \$38,000 for Showcase 2. Replace that code so that it updates `priors` into `posteriors`, saving the error standard deviations as `sd_err_1` and `sd_err_2`. Show each player's prior and posterior means, posterior standard deviation, and 90% credible interval. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -387,7 +389,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-7
 #| echo: false
 learnr2::question(
-  "Suppose Player 1 guesses $23,000 for Showcase 1 and Player 2 guesses $38,000 for Showcase 2. Replace that chunk with code that saves sd_err_1 <- sd(showcases$diff_1) and sd_err_2 <- sd(showcases$diff_2), updates priors into posteriors (post_1 and post_2) via dnorm(guess - price, mean = 0, sd = sd_err), and summarizes both players' prior mean, posterior mean, posterior SD (all whole dollars), and 90% credible interval (cumsum(post) reaching 0.05 and 0.95). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Player 1 guesses $23,000 for Showcase 1, and Player 2 guesses $38,000 for Showcase 2. Replace that code so that it updates priors into posteriors, saving the error standard deviations as sd_err_1 and sd_err_2. Show each player's prior and posterior means, posterior standard deviation, and 90% credible interval. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -426,13 +428,15 @@ bind_rows(
   )
 ```
 
+The rest of this tutorial uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Player 1's low \$23,000 guess is pulled up to a posterior mean of \$26,225 (SD \$4,228, 90% credible interval \$20,000 to \$34,000), while Player 2's high \$38,000 guess is pulled down to \$34,205 (SD \$5,538, 90% credible interval \$25,000 to \$44,000). Combining each noisy guess with its historical prior shrinks uncertainty well below both the ~\$6,900 error SDs and the \$7,146--\$8,293 prior SDs.
+The prior pulls Player 1's low guess up to a posterior mean of \$26,225, and Player 2's high guess down to \$34,205. Each posterior is narrower than both the prior and the guess alone.
 
 ### Exercise 8
 
-Delete the `bind_rows(...) |> summarize(...)` display from the previous chunk so `sd_err_1`, `sd_err_2`, and `posteriors` are stored silently. Start a new chunk that checks how strongly Player 1's posterior mean depends on guessing accuracy across four hypothetical error standard deviations: `sd_err = c(2000, 5000, round(sd_err_1), 12000)` (whole dollars). Render.
+Remove the summary from that chunk, so that it stores `sd_err_1`, `sd_err_2`, and `posteriors` without printing. Start a new chunk showing Player 1's posterior mean when the error standard deviation is \$2,000, \$5,000, `sd_err_1`, or \$12,000. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -440,7 +444,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: estimating-showcase-values-8
 #| echo: false
 learnr2::question(
-  "Delete the bind_rows(...) |> summarize(...) display from the previous chunk so sd_err_1, sd_err_2, and posteriors are stored silently. Start a new chunk that checks how strongly Player 1's posterior mean depends on guessing accuracy across four hypothetical error standard deviations: sd_err = c(2000, 5000, round(sd_err_1), 12000) (whole dollars). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the summary from that chunk, so that it stores sd_err_1, sd_err_2, and posteriors without printing. Start a new chunk showing Player 1's posterior mean when the error standard deviation is $2,000, $5,000, sd_err_1, or $12,000. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -462,11 +466,11 @@ tibble(sd_err = c(2000, 5000, round(sd_err_1), 12000)) |>
 
 ###
 
-A sharp-eyed expert with a \$2,000 error SD stays close to their \$23,000 estimate at \$23,488, whereas a wild guesser with a \$12,000 error SD shifts heavily toward the \$30,299 prior mean and lands at \$27,930. Bayes's Theorem weights the guess and the prior automatically according to their relative precision.
+A guesser with a \$2,000 error stays near the \$23,000 guess, while one with a \$12,000 error moves toward the prior mean. Bayes's Theorem weights the guess and the prior by how precise each one is.
 
 ### Exercise 9
 
-Replace that sensitivity chunk with a **[ggplot2](https://ggplot2.tidyverse.org/)** line plot comparing `Prior` and `Posterior` across `price` in two facets: `"Player 1 (guess: $23,000)"` and `"Player 2 (guess: $38,000)"`. Render.
+Replace that code with a line plot of each player's prior and posterior across price, with one facet per player. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -474,7 +478,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: estimating-showcase-values-9
 #| echo: false
 learnr2::question(
-  "Replace that sensitivity chunk with a ggplot2 line plot comparing Prior and Posterior across price in two facets: \"Player 1 (guess: $23,000)\" and \"Player 2 (guess: $38,000)\". Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace that code with a line plot of each player's prior and posterior across price, with one facet per player. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -502,11 +506,11 @@ bind_rows(
 
 ###
 
-Both posteriors peak higher (`0.091` at \$25,000 for Player 1 and `0.073` at \$34,000 for Player 2) and span a narrower range than their priors (`0.061` and `0.055` peaks at \$28,000) because extreme right-tail Showcase prices become implausible once paired with moderate guesses.
+Both posteriors peak higher and span a narrower range than their priors. Paired with a moderate guess, the very expensive Showcases in the right tail become implausible.
 
 ### Exercise 10
 
-Improve the faceted plot. Add vertical dotted lines at each player's raw guess (\$23,000 and \$38,000), order the legend `"Prior"` then `"Posterior"` with no title, format the x-axis with `label_dollar(scale_cut = cut_short_scale())` and the y-axis with `label_percent(accuracy = 1)`, apply `theme_minimal()`, and add a title, axis labels, a takeaway subtitle, and a source caption. Render.
+Improve the plot. Add a dotted line at each player's guess, show the x-axis in dollars and the y-axis as percentages, and add a title, axis labels, a subtitle stating the takeaway, and a caption giving the source. Use a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -514,7 +518,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: estimating-showcase-values-10
 #| echo: false
 learnr2::question(
-  "Improve the faceted plot. Add vertical dotted lines at each player's raw guess ($23,000 and $38,000), order the legend \"Prior\" then \"Posterior\" with no title, format the x-axis with label_dollar(scale_cut = cut_short_scale()) and the y-axis with label_percent(accuracy = 1), apply theme_minimal(), and add a title, axis labels, a takeaway subtitle, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add a dotted line at each player's guess, show the x-axis in dollars and the y-axis as percentages, and add a title, axis labels, a subtitle stating the takeaway, and a caption giving the source. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -560,9 +564,34 @@ bind_rows(
 
 ###
 
-Notice where each dotted guess line falls under the posterior curve: `71.8%` of Player 1's posterior mass lies *above* \$23,000, whereas `73.3%` of Player 2's posterior mass lies *below* \$38,000. That opposite asymmetry will drive very different bidding adjustments in the next section.
+Most of Player 1's posterior, 71.8%, lies above the \$23,000 guess. For Player 2 it is the reverse: 73.3% lies below the \$38,000 guess.
 
 ### Exercise 11
+
+Describe what this graphic shows.
+
+```{r}
+#| label: estimating-showcase-values-11
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows each player's prior and posterior distribution for the Showcase price. The posteriors are narrower than the priors, and updating pulls the \$23,000 and \$38,000 guesses toward posterior means of \$26,225 and \$34,205.
+
+###
+
+The priors come from 313 past Showcases, smoothed onto an 81-point grid with one point every \$1,000.
+
+### Exercise 12
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -573,7 +602,7 @@ Add Showcase prior and posterior plot
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: estimating-showcase-values-11
+#| label: estimating-showcase-values-12
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add Showcase prior and posterior plot In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -591,15 +620,15 @@ learnr2::question(
 
 ###
 
-With posterior distributions `post_1` and `post_2` in hand, we now move from *inference* (what the Showcase is worth) to *decision analysis* (what dollar amount each player should actually bid).
+*Inference* estimates what the Showcase is worth. *Decision analysis* uses that posterior to choose what to bid.
 
 ## Optimal bidding and expected gain
 
-Under *The Price Is Right*'s asymmetric rules, going over the actual price by \$1 wins nothing, coming closer than your opponent without going over wins your Showcase, and landing within \$250 below the actual price wins *both* Showcases. Integrating those rules across the posterior distribution reveals why the best bid is far below the posterior mean and why "optimal" depends on what you choose to maximize.
+Going over the price by \$1 wins nothing, and coming within \$250 below it wins *both* Showcases. These lopsided rules push the best bid well below the posterior mean.
 
 ### Exercise 1
 
-First treat the opponent empirically using past episodes. Start a new chunk that computes, for Player 2's historical differences (`diff_2`, faced by Player 1) and Player 1's historical differences (`diff_1`, faced by Player 2), the probability of overbidding (`diff > 0`), underbidding by more than \$5,000 (`diff < -5000`), underbidding by more than \$10,000 (`diff < -10000`), and losing to an opponent who underbids by exactly \$5,000 (`mean(diff > 0) + mean(diff < -5000)`), all rounded to 3 decimals. Render.
+Start a new chunk that uses past bids to describe each player's opponent: `diff_2` for Player 1's opponent and `diff_1` for Player 2's. Show how often the opponent goes over, underbids by more than \$5,000, and underbids by more than \$10,000. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -607,7 +636,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimal-bidding-and-expected-gain-1
 #| echo: false
 learnr2::question(
-  "First treat the opponent empirically using past episodes. Start a new chunk that computes, for Player 2's historical differences (diff_2, faced by Player 1) and Player 1's historical differences (diff_1, faced by Player 2), the probability of overbidding (diff > 0), underbidding by more than $5,000 (diff < -5000), underbidding by more than $10,000 (diff < -10000), and losing to an opponent who underbids by exactly $5,000 (mean(diff > 0) + mean(diff < -5000)), all rounded to 3 decimals. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Start a new chunk that uses past bids to describe each player's opponent: diff_2 for Player 1's opponent and diff_1 for Player 2's. Show how often the opponent goes over, underbids by more than $5,000, and underbids by more than $10,000. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -632,11 +661,11 @@ showcases |>
 
 ###
 
-Because an opponent overbidding (`opp_diff > 0`) and underbidding by more than \$5,000 (`opp_diff < -5000`) are mutually exclusive events, their probabilities add directly. If Player 1 underbids by \$5,000, they win `67.4%` (`0.291 + 0.383`) of the time, while Player 2 underbidding by \$5,000 wins `64.5%` (`0.246 + 0.399`) of the time.
+An opponent cannot both overbid and underbid by more than \$5,000, so those two chances add. A Player 1 who underbids by \$5,000 wins 0.291 + 0.383 = 67.4% of the time.
 
 ### Exercise 2
 
-Generalize that calculation into a vectorized function `prob_win(diff, opp_diff)` that returns `0` when `diff > 0` and `mean(opp_diff > 0) + mean(opp_diff < d)` when `d <= 0`. Replace the previous chunk with `prob_win()` and evaluate both players' conditional probability of winning across `diff = c(-30000, -10000, -5000, -250, 0, 1)` (rounded to 3 decimals). Render.
+Replace that code with a function, `prob_win()`, that gives a player's chance of winning when the bid misses the price by a given amount, against an opponent's past differences. Show both players' chances at misses of -30,000, -10,000, -5,000, -250, 0, and 1 dollars. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -644,7 +673,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimal-bidding-and-expected-gain-2
 #| echo: false
 learnr2::question(
-  "Generalize that calculation into a vectorized function prob_win(diff, opp_diff) that returns 0 when diff > 0 and mean(opp_diff > 0) + mean(opp_diff < d) when d <= 0. Replace the previous chunk with prob_win() and evaluate both players' conditional probability of winning across diff = c(-30000, -10000, -5000, -250, 0, 1) (rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that code with a function, prob_win(), that gives a player's chance of winning when the bid misses the price by a given amount, against an opponent's past differences. Show both players' chances at misses of -30,000, -10,000, -5,000, -250, 0, and 1 dollars. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -670,15 +699,11 @@ tibble(diff = c(-30000, -10000, -5000, -250, 0, 1)) |>
 
 ###
 
-Underbidding by \$30,000 still wins `29.1%` of the time for Player 1 and `24.6%` for Player 2 almost purely from opponent overbids. As `diff` rises toward `0`, the chance of winning climbs to `1.000` before plunging discontinuously to `0.000` at `diff = 1` (\$1 over the actual price).
+Underbidding by \$30,000 still wins 29.1% of the time for Player 1, almost entirely from opponent overbids. The chance climbs to 1 as the miss nears \$0, then drops to 0 at \$1 over.
 
 ### Exercise 3
 
-Because contestants do not know the actual `price`, they compute their overall win probability for a candidate `bid` by averaging across their posterior distribution with the law of total probability:
-
-$$P(\text{win} \mid \text{bid}) = \sum_{\text{price}} P(\text{price}) \, P(\text{win} \mid \text{bid}, \text{price})$$
-
-Delete the test table from the `prob_win()` chunk so `prob_win()` is defined silently. Start a new chunk defining `total_prob_win(bid, price, post, opp_diff)` and evaluating Player 1's win probability at four grid bids: `c(21000, 23000, 25000, 26000)` (rounded to 3 decimals). Render.
+Remove the table from the `prob_win()` chunk. Start a new chunk defining `total_prob_win()`, which averages the chance of winning over a player's posterior. Show Player 1's chance with bids of \$21,000, \$23,000, \$25,000, and \$26,000. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -686,7 +711,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimal-bidding-and-expected-gain-3
 #| echo: false
 learnr2::question(
-  "Because contestants do not know the actual price, they compute their overall win probability for a candidate bid by averaging across their posterior distribution with the law of total probability: P(win | bid) = sum_price P(price) P(win | bid, price). Delete the test table from the prob_win() chunk so prob_win() is defined silently. Start a new chunk defining total_prob_win(bid, price, post, opp_diff) and evaluating Player 1's win probability at four grid bids: c(21000, 23000, 25000, 26000) (rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the table from the prob_win() chunk. Start a new chunk defining total_prob_win(), which averages the chance of winning over a player's posterior. Show Player 1's chance with bids of $21,000, $23,000, $25,000, and $26,000. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -712,11 +737,11 @@ tibble(bid = c(21000, 23000, 25000, 26000)) |>
 
 ###
 
-Bidding \$26,000 (the grid point closest to Player 1's \$26,225 posterior mean) wins only `42.6%` of the time, and even the \$25,000 posterior mode wins `48.6%`. Dropping the bid to \$23,000 raises the win chance to `58.2%`, and shading down to \$21,000 lifts it to `61.9%`.
+Averaging over the posterior uses the *law of total probability*. Bidding \$26,000, near Player 1's posterior mean, wins only 42.6% of the time, while bidding \$21,000 wins 61.9%.
 
 ### Exercise 4
 
-Sweep `total_prob_win()` across all 81 grid prices (`bid = posteriors$price`) for both Player 1 and Player 2. Replace the four-row test in that chunk with code that computes `p_win_1` and `p_win_2` for every `bid` and prints each player's win-maximizing bid and maximum win probability (rounded to 3 decimals). Render.
+Replace that test with code that computes both players' chance of winning at every bid on the 81-point grid. Show each player's best bid and its chance of winning. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -724,7 +749,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimal-bidding-and-expected-gain-4
 #| echo: false
 learnr2::question(
-  "Sweep total_prob_win() across all 81 grid prices (bid = posteriors$price) for both Player 1 and Player 2. Replace the four-row test in that chunk with code that computes p_win_1 and p_win_2 for every bid and prints each player's win-maximizing bid and maximum win probability (rounded to 3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Replace that test with code that computes both players' chance of winning at every bid on the 81-point grid. Show each player's best bid and its chance of winning. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -751,11 +776,11 @@ tibble(bid = posteriors$price) |>
 
 ###
 
-Player 1 maximizes their win probability at `61.9%` (`0.619`) by bidding \$21,000, which is \$2,000 below their \$23,000 guess. Player 2 maximizes their win probability at `51.8%` (`0.518`) by bidding \$29,000, a full \$9,000 below their \$38,000 guess!
+Player 1 does best by bidding \$21,000, \$2,000 below the guess. Player 2 does best at \$29,000, a full \$9,000 below the \$38,000 guess.
 
 ### Exercise 5
 
-To see why Player 2 must shade \$9,000 below their guess while Player 1 shades only \$2,000, check each player's posterior probability of overbidding (`sum(post[price < bid])`). Keep `total_prob_win()` silent in its chunk, and start a new chunk comparing the overbid probability (3 decimals) at each player's win-maximizing bid, nearest-grid posterior mean (\$26,000 vs \$34,000), and raw guess (\$23,000 vs \$38,000). Render.
+Keep `total_prob_win()` in its chunk, without printing. Start a new chunk that shows each player's chance of overbidding with three bids: the best bid, the posterior mean rounded to the grid (\$26,000 and \$34,000), and the raw guess. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -763,7 +788,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: optimal-bidding-and-expected-gain-5
 #| echo: false
 learnr2::question(
-  "To see why Player 2 must shade $9,000 below their guess while Player 1 shades only $2,000, check each player's posterior probability of overbidding (sum(post[price < bid])). Keep total_prob_win() silent in its chunk, and start a new chunk comparing the overbid probability (3 decimals) at each player's win-maximizing bid, nearest-grid posterior mean ($26,000 vs $34,000), and raw guess ($23,000 vs $38,000). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Keep total_prob_win() in its chunk, without printing. Start a new chunk that shows each player's chance of overbidding with three bids: the best bid, the posterior mean rounded to the grid ($26,000 and $34,000), and the raw guess. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -793,19 +818,44 @@ tribble(
 
 ###
 
-Bidding the posterior mean overbids nearly half the time (`46.3%` for Player 1 and `46.1%` for Player 2), which is fatal in an asymmetric game. Because the prior already pulled Player 2's \$38,000 guess down to \$34,205, bidding \$38,000 would overbid `73.3%` of the time, whereas both win-maximizing bids sit ~\$5,200 below their respective posterior means (`7.1%` and `15.2%` overbid risk).
+Bidding the posterior mean overbids nearly half the time, 46.3% for Player 1, and an overbid wins nothing. Both best bids sit about \$5,200 below the posterior means.
 
 ### Exercise 6
 
-Winning as often as possible ignores prize values and the double-Showcase rule: if your winning bid comes within \$250 of the actual price (`-250 <= diff <= 0`), you win *both* Showcases (modeled in the chapter as `2 * price`). Replace the previous chunk with a function `compute_gain(bid, price, opp_diff)` and test Player 1's expected payoff when the true `price` is `35000` across `bid = c(30000, 34800, 35001)` (whole dollars). Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what goes wrong when a player bids the posterior mean?
 
 ```{r}
 #| label: optimal-bidding-and-expected-gain-6
 #| echo: false
 learnr2::question(
-  "Winning as often as possible ignores prize values and the double-Showcase rule: if your winning bid comes within $250 of the actual price (-250 <= diff <= 0), you win both Showcases (modeled in the chapter as 2 * price). Replace the previous chunk with a function compute_gain(bid, price, opp_diff) and test Player 1's expected payoff when the true price is 35000 across bid = c(30000, 34800, 35001) (whole dollars). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what goes wrong when a player bids the posterior mean?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The player goes over the price nearly half the time, and going over wins nothing. The best bid is well below the posterior mean.
+
+###
+
+Player 2's raw guess of \$38,000 is worse still. It overbids 73.3% of the time.
+
+### Exercise 7
+
+A bid within \$250 below the price wins both Showcases, worth twice the price. Replace that code with a function, `compute_gain()`, that gives Player 1's expected winnings for a bid when the price is known. Test it with a price of \$35,000 and bids of \$30,000, \$34,800, and \$35,001. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: optimal-bidding-and-expected-gain-7
+#| echo: false
+learnr2::question(
+  "A bid within $250 below the price wins both Showcases, worth twice the price. Replace that code with a function, compute_gain(), that gives Player 1's expected winnings for a bid when the price is known. Test it with a price of $35,000 and bids of $30,000, $34,800, and $35,001. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -814,7 +864,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-6-answer
+#| label: optimal-bidding-and-expected-gain-7-answer
 #| echo: true
 compute_gain <- function(bid, price, opp_diff) {
   d <- bid - price
@@ -827,19 +877,19 @@ tibble(bid = c(30000, 34800, 35001)) |>
 
 ###
 
-Against a known \$35,000 Showcase, bidding \$30,000 earns \$23,594 on average (`67.4%` win chance times \$35,000), landing inside the \$250 bonus window at \$34,800 nearly triples the expected payoff to \$69,329 (`99.0%` win chance times \$70,000), and going \$1 over at \$35,001 earns \$0.
+Against a known \$35,000 price, a \$30,000 bid earns \$23,594 on average. A \$34,800 bid lands in the bonus window and nearly triples that, while \$35,001 earns nothing.
 
-### Exercise 7
+### Exercise 8
 
-Delete the three-row test from the `compute_gain()` chunk so `compute_gain()` is stored silently. Start a new chunk that defines `expected_gain(bid, price, post, opp_diff)` (`sum(post * compute_gain(bid, price, opp_diff))`), builds a tibble `decisions` across `bid = posteriors$price` with `p_win_1`, `gain_1`, `p_win_2`, and `gain_2`, and prints each player's gain-maximizing bid, maximum expected gain (whole dollars), and win probability at that bid (3 decimals). Render.
+Remove the test from the `compute_gain()` chunk. Start a new chunk defining `expected_gain()`, which averages `compute_gain()` over a posterior, and building `decisions`, a tibble of both players' chance of winning and expected gain at every grid bid. Show each player's best bid for expected gain. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-7
+#| label: optimal-bidding-and-expected-gain-8
 #| echo: false
 learnr2::question(
-  "Delete the three-row test from the compute_gain() chunk so compute_gain() is stored silently. Start a new chunk that defines expected_gain(bid, price, post, opp_diff) (sum(post * compute_gain(bid, price, opp_diff))), builds a tibble decisions across bid = posteriors$price with p_win_1, gain_1, p_win_2, and gain_2, and prints each player's gain-maximizing bid, maximum expected gain (whole dollars), and win probability at that bid (3 decimals). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the test from the compute_gain() chunk. Start a new chunk defining expected_gain(), which averages compute_gain() over a posterior, and building decisions, a tibble of both players' chance of winning and expected gain at every grid bid. Show each player's best bid for expected gain. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -848,7 +898,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-7-answer
+#| label: optimal-bidding-and-expected-gain-8-answer
 #| echo: true
 expected_gain <- function(bid, price, post, opp_diff) {
   sum(post * compute_gain(bid, price, opp_diff))
@@ -872,19 +922,19 @@ bind_rows(
 
 ###
 
-Targeting expected dollar gain instead of raw win probability nudges both optimal bids up by \$1,000: Player 1 bids \$22,000 for \$17,538 in expected prizes (`61.0%` win rate), and Player 2 bids \$30,000 for \$19,404 in expected prizes (`51.0%` win rate). Giving up less than a percentage point of win chance earns a bigger shot at more expensive Showcases and the \$250 bonus.
+Maximizing expected gain instead of the chance of winning raises both best bids by \$1,000, to \$22,000 and \$30,000. Players give up less than a percentage point of win chance for a shot at pricier Showcases and the bonus.
 
-### Exercise 8
+### Exercise 9
 
-Delete the `bind_rows(...) |> slice_max(...)` display so `expected_gain()` and `decisions` stay silent, and start a new chunk comparing all four candidate strategies side by side for both players: `"Maximize P(win)"`, `"Maximize E[gain]"`, `"Raw guess"`, and `"Posterior mean (grid)"`, showing `bid`, `p_win` (3 decimals), and `exp_gain` (whole dollars). Render.
+Remove the display from that chunk, so that it stores `expected_gain()` and `decisions` without printing. Start a new chunk comparing, for each player, the chance of winning and expected gain of four bids: the two best bids, the raw guess, and the posterior mean on the grid. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-8
+#| label: optimal-bidding-and-expected-gain-9
 #| echo: false
 learnr2::question(
-  "Delete the bind_rows(...) |> slice_max(...) display so expected_gain() and decisions stay silent, and start a new chunk comparing all four candidate strategies side by side for both players: \"Maximize P(win)\", \"Maximize E[gain]\", \"Raw guess\", and \"Posterior mean (grid)\", showing bid, p_win (3 decimals), and exp_gain (whole dollars). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the display from that chunk, so that it stores expected_gain() and decisions without printing. Start a new chunk comparing, for each player, the chance of winning and expected gain of four bids: the two best bids, the raw guess, and the posterior mean on the grid. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -893,7 +943,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-8-answer
+#| label: optimal-bidding-and-expected-gain-9-answer
 #| echo: true
 tribble(
   ~player,    ~strategy,                ~bid,
@@ -918,19 +968,19 @@ tribble(
 
 ###
 
-This table illustrates the chapter's central argument for retaining the entire posterior distribution rather than collapsing it to a single point estimate. Bidding the posterior mean sacrifices \$2,957 in expected prizes for Player 1 (\$14,581 vs \$17,538) and \$2,204 for Player 2 (\$17,200 vs \$19,404), while Player 2's unadjusted \$38,000 guess forfeits \$8,801 (\$10,603 vs \$19,404).
+This is why the chapter keeps the whole posterior rather than a single estimate. Bidding the posterior mean costs Player 1 \$2,957 in expected prizes, and Player 2's raw guess costs \$8,801.
 
-### Exercise 9
+### Exercise 10
 
-Check one limitation of Chapter 9's 81-point (\$1,000-step) grid: when `bid` and `price` are spaced \$1,000 apart, `d >= -250 & d <= 0` awards the double-Showcase bonus to the entire \$1,000 bin at `bid == price`. Replace the table chunk with a finer `n = 801` (\$100-step) KDE update for Player 1 over candidate bids `seq(18000, 26000, by = 250)` and print the win-maximizing and gain-maximizing rows. Render.
+The grid's \$1,000 steps are too coarse for the \$250 bonus window. Replace that code with a finer, 801-point version of Player 1's posterior, and find the best bids for winning and for expected gain among bids from \$18,000 to \$26,000 in steps of \$250. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-9
+#| label: optimal-bidding-and-expected-gain-10
 #| echo: false
 learnr2::question(
-  "Check one limitation of Chapter 9's 81-point ($1,000-step) grid: when bid and price are spaced $1,000 apart, d >= -250 & d <= 0 awards the double-Showcase bonus to the entire $1,000 bin at bid == price. Replace the table chunk with a finer n = 801 ($100-step) KDE update for Player 1 over candidate bids seq(18000, 26000, by = 250) and print the win-maximizing and gain-maximizing rows. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The grid's $1,000 steps are too coarse for the $250 bonus window. Replace that code with a finer, 801-point version of Player 1's posterior, and find the best bids for winning and for expected gain among bids from $18,000 to $26,000 in steps of $250. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -939,7 +989,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-9-answer
+#| label: optimal-bidding-and-expected-gain-10-answer
 #| echo: true
 kde_1_fine <- density(showcases$`Showcase 1`, from = 0, to = 80000, n = 801)
 post_1_fine <- tibble(price = kde_1_fine$x, prior = kde_1_fine$y / sum(kde_1_fine$y)) |>
@@ -964,19 +1014,19 @@ bind_rows(
 
 ###
 
-Resolving the \$250 bonus window on \$100 steps trims Player 1's peak expected gain from \$17,538 to \$15,847 and shifts both optimal bids down by \$500 (to \$20,500 at `59.8%` win rate and \$21,500 for expected gain), while preserving the exact \$1,000 gap between maximizing wins and maximizing dollar payoff.
+On \$100 steps, Player 1's best expected gain falls from \$17,538 to \$15,847, and both best bids drop by \$500. The \$1,000 gap between the two best bids stays the same.
 
-### Exercise 10
+### Exercise 11
 
-Replace the fine-grid check chunk with a rough **ggplot2** line plot of `decisions` restricted to `between(bid, 10000, 50000)`, plotting `expected_gain` against `bid` colored by `player` (`"Player 1 (guess: $23,000)"` and `"Player 2 (guess: $38,000)"`). Render.
+Replace that code with a line plot of each player's expected gain against the bid, from `decisions`, for bids from \$10,000 to \$50,000. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-10
+#| label: optimal-bidding-and-expected-gain-11
 #| echo: false
 learnr2::question(
-  "Replace the fine-grid check chunk with a rough ggplot2 line plot of decisions restricted to between(bid, 10000, 50000), plotting expected_gain against bid colored by player (\"Player 1 (guess: $23,000)\" and \"Player 2 (guess: $38,000)\"). Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace that code with a line plot of each player's expected gain against the bid, from decisions, for bids from $10,000 to $50,000. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -987,7 +1037,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-10-answer
+#| label: optimal-bidding-and-expected-gain-11-answer
 #| echo: true
 #| fig-alt: "Line chart of expected Showcase gain across bids from $10,000 to $50,000 for Player 1 (guess: $23,000) and Player 2 (guess: $38,000). Player 1's curve peaks at $22,000 near $17,500 and drops steeply above $25,000, while Player 2's broader curve peaks at $30,000 near $19,400."
 decisions |>
@@ -1004,19 +1054,19 @@ decisions |>
 
 ###
 
-Each curve is noticeably skewed: underbidding by \$5,000 below the optimum loses expected value gradually because you can still win when your opponent overbids, whereas bidding \$5,000 *above* the optimum triggers steep losses as overbidding probability climbs rapidly.
+Each curve is lopsided. Bidding \$5,000 below the best bid loses value slowly, since the opponent may still overbid, but bidding \$5,000 above it loses value fast.
 
-### Exercise 11
+### Exercise 12
 
-Improve the expected-gain plot. Add points marking the peak of each player's curve, format both the x-axis and y-axis with `label_dollar()` from **scales**, drop the legend title, apply `theme_minimal()`, and add a title, axis labels, a takeaway subtitle citing the \$22,000 and \$30,000 optimal bids, and a source caption. Render.
+Improve the plot. Mark the peak of each curve with a point, show both axes in dollars, and add a title, axis labels, a subtitle stating the best bids, and a caption giving the source. Use a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-11
+#| label: optimal-bidding-and-expected-gain-12
 #| echo: false
 learnr2::question(
-  "Improve the expected-gain plot. Add points marking the peak of each player's curve, format both the x-axis and y-axis with label_dollar() from scales, drop the legend title, apply theme_minimal(), and add a title, axis labels, a takeaway subtitle citing the $22,000 and $30,000 optimal bids, and a source caption. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Mark the peak of each curve with a point, show both axes in dollars, and add a title, axis labels, a subtitle stating the best bids, and a caption giving the source. Use a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1027,7 +1077,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: optimal-bidding-and-expected-gain-11-answer
+#| label: optimal-bidding-and-expected-gain-12-answer
 #| echo: true
 #| fig-alt: "Polished line chart of expected Showcase gain in dollars against Showcase bid from $10,000 to $50,000 for Player 1 (guess: $23,000) and Player 2 (guess: $38,000), with highlighted points at the optimal bids of $22,000 ($17,538) and $30,000 ($19,404)."
 gain_curves <- decisions |>
@@ -1061,15 +1111,38 @@ gain_curves |>
 
 ###
 
-Even though Player 2 expects \$19,404 in prizes compared with Player 1's \$17,538 because Showcase 2 is worth ~\$8,000 more under the posterior (\$34,205 vs \$26,225), Player 1 wins more often (`61.0%` vs `51.0%`) because Player 1's tighter posterior (\$4,228 SD vs \$5,538 SD) faces an opponent who overbids more frequently (`29.1%` vs `24.6%`).
+Player 2 expects more in prizes, \$19,404 against \$17,538, because Showcase 2 is worth more. Yet Player 1 wins more often, 61.0% against 51.0%, partly because Player 1's opponent overbids more often.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: optimal-bidding-and-expected-gain-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows each player's expected gain at every bid. Each curve rises slowly to a peak and then falls fast, and the best bids are \$22,000 for Player 1 and \$30,000 for Player 2, well below their posterior means.
+
+###
+
+The best bid depends on what we maximize. Bids of \$21,000 and \$29,000 maximize the chance of winning, while \$22,000 and \$30,000 maximize expected gain.
 
 ## Summary
 
-This tutorial covered [Chapter 9: Decision Analysis](https://allendowney.github.io/ThinkBayes2/chap09.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate smooth prior distributions from historical data with kernel density estimation, update them with a normal error model for a contestant's price guess, and use the full posterior distribution to choose bids that maximize either the probability of winning or expected dollar gain.
+This tutorial covered [Chapter 9: Decision Analysis](https://allendowney.github.io/ThinkBayes2/chap09.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You learned to build a prior from past data with kernel density estimation, update it with a contestant's guess, and choose the bid that maximizes either the chance of winning or the expected gain.
 
-Classical frequentist estimation usually produces a single best point estimate or an interval, whereas Bayesian estimation produces a posterior distribution over all possible outcomes and their probabilities. Keeping that entire posterior distribution lets us evaluate nonlinear, asymmetric payoff rules directly, and shows why calling a decision "optimal" only makes sense after specifying whether you are optimizing win probability (\$21,000 and \$29,000) or expected dollar gain (\$22,000 and \$30,000).
-
-For the Bayesian loss-function formulation that inspired *The Price Is Right* Showcase problem, read Chapter 5 of Cameron Davidson-Pilon's [*Probabilistic Programming and Bayesian Methods for Hackers*](https://camdavidsonpilon.github.io/Probabilistic-Programming-and-Bayesian-Methods-for-Hackers/). For an interactive visual explanation of how bandwidth and kernel shapes build smooth distributions from finite samples, explore Matthew Conlen's essay on [Kernel Density Estimation](https://mathisonian.github.io/kde/).
+For the loss-function version of the Showcase problem, read Chapter 5 of Cameron Davidson-Pilon's [*Probabilistic Programming and Bayesian Methods for Hackers*](https://camdavidsonpilon.github.io/Probabilistic-Programming-and-Bayesian-Methods-for-Hackers/). For a visual explanation of kernel density estimation, see Matthew Conlen's essay on [Kernel Density Estimation](https://mathisonian.github.io/kde/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1097,7 +1170,7 @@ https://github.com/your-github-username/decision-analysis/blob/main/analysis.qmd
 
 ###
 
-The same three-step recipe --- estimate a posterior distribution over an unknown quantity, write down the payoff or cost of every action at each hypothetical state, and maximize expected utility across the posterior --- applies equally to retail inventory ordering, medical treatment thresholds, and transit wait-or-taxi decisions.
+The same recipe applies to many decisions: find the posterior for the unknown quantity, write down the payoff of each action at each of its values, and choose the action with the highest expected payoff.
 
 ### Exercise 2
 
@@ -1127,7 +1200,7 @@ https://your-github-username.github.io/decision-analysis/
 
 ###
 
-In the next tutorial, Bayesian updating turns from choosing actions under asymmetric payoffs to testing competing hypotheses and comparing models with Bayes factors.
+Classical estimation usually gives a single estimate or an interval. A Bayesian posterior gives every possible value with its probability, which is what a decision with lopsided payoffs needs.
 
 ## Your Answers
 

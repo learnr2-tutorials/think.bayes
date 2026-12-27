@@ -69,7 +69,7 @@ learnr2::student_info()
 
 ## Introduction
 
-This tutorial covers [Chapter 14: Survival Analysis](https://allendowney.github.io/ThinkBayes2/chap14.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will learn how to estimate two-parameter Weibull and gamma distributions on a Bayesian grid, update beliefs from exact, right-censored, and interval-censored observations, and compute posterior predictive distributions for future failures and extreme events.
+This tutorial covers [Chapter 14: Survival Analysis](https://allendowney.github.io/ThinkBayes2/chap14.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You will fit Weibull and gamma distributions on a Bayesian grid, update them with exact and censored records, and predict future bulb failures and extreme rainfall. Open this tutorial in Chrome or Edge, so that its voice questions work.
 
 ### Exercise 1
 
@@ -107,7 +107,7 @@ analysis_files
 
 ###
 
-Survival analysis is a set of statistical methods used to answer questions about the time until an event, whether medical survival, mechanical wear-out, or shelter adoption. Because ongoing studies observe the past without knowing future event times, Bayesian updating is well suited to combining complete and incomplete records.
+Survival analysis studies the time until an event, such as a death, a machine failure, or a shelter dog's adoption. Bayesian updating suits it well, because it can combine complete records with incomplete ones from studies still under way.
 
 ### Exercise 2
 
@@ -135,7 +135,7 @@ library(scales)
 
 ###
 
-In classical R workflows, **[survival](https://cran.r-project.org/package=survival)** estimates Kaplan-Meier curves and Cox proportional-hazards regressions from censored durations. Evaluating Weibull and gamma probability distributions across a two-dimensional **[tidyr](https://tidyr.tidyverse.org/)** grid produces exact finite-sample joint posteriors directly from Bayes's Theorem.
+In R, the **[survival](https://cran.r-project.org/package=survival)** package fits classical models such as Kaplan-Meier curves and Cox regressions. We instead compute exact posteriors with Bayes's Theorem on a grid built with **[tidyr](https://tidyr.tidyverse.org/)**.
 
 ### Exercise 3
 
@@ -165,19 +165,17 @@ lamps.csv
 
 ###
 
-`lamps.csv` comes from a [2007 laboratory experiment](https://doi.org/10.1007/s12043-007-0089-y) by V. J. Menon and D. C. Agrawal that burned 50 new 40-watt, 220-volt Philips filament lamps continuously across an 11 m by 7 m room and checked for failures every 12 hours until the last bulb failed.
+`lamps.csv` comes from a [2007 laboratory experiment](https://doi.org/10.1007/s12043-007-0089-y) by V. J. Menon and D. C. Agrawal. They burned 50 new 40-watt Philips filament lamps continuously and checked for failures every 12 hours.
 
 ## Weibull survival and light bulb lifetimes
 
-The [Weibull distribution](https://en.wikipedia.org/wiki/Weibull_distribution) models positive lifetimes $T > 0$ using a scale parameter $\lambda > 0$, which sets typical duration, and a shape parameter $k > 0$, which governs how failure risk evolves over time:
+The [Weibull distribution](https://en.wikipedia.org/wiki/Weibull_distribution) models lifetimes with a scale $\lambda$, which sets the typical duration, and a shape $k$, which sets how the risk of failure changes over time. Its survival function is the probability of lasting past time $t$:
 
 $$S(t) = P(T > t) = 1 - F(t) = \exp\!\left(-\left(\frac{t}{\lambda}\right)^k\right)$$
 
-Using the 50 filament lamps in `data/lamps.csv`, we will fit $(\lambda, k)$ on a two-dimensional grid, compare exact, right-censored, and interval-censored likelihoods, and build a posterior predictive distribution for 100 new bulbs.
-
 ### Exercise 1
 
-Add a chunk to `analysis.qmd` that reads `data/lamps.csv` into a tibble named `lamps`, keeping column-type messages out of the rendered page, and prints `lamps`. Render.
+Add a chunk that reads `data/lamps.csv` into a tibble named `lamps`, without the column-type message, and prints `lamps`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -185,7 +183,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-1
 #| echo: false
 learnr2::question(
-  "Add a chunk to analysis.qmd that reads data/lamps.csv into a tibble named lamps, keeping column-type messages out of the rendered page, and prints lamps. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads data/lamps.csv into a tibble named lamps, without the column-type message, and prints lamps. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -202,11 +200,11 @@ lamps
 
 ###
 
-Row `0` starts at `h = 0` hours with `f = 0` failures and `K = 50` surviving lamps, followed by 32 inspection times `h` at which `f` bulbs failed until `K` hits `0` at `2,568` hours. Dividing `K` by `50` gives the empirical survival proportion remaining at each check.
+Each row is an inspection time `h`, in hours, with `f` bulbs failed since the last check and `K` bulbs still burning. The last bulb failed at 2,568 hours.
 
 ### Exercise 2
 
-Remove the bare `lamps` print from the data chunk so `lamps` loads quietly. Start a new working chunk that filters `lamps` to rows where `f > 0`, expands each row by its failure count `f` so there is one row per bulb, and summarizes total bulbs `n`, distinct failure times, mean, standard deviation, median, minimum, and maximum lifetime in hours. Render.
+Remove the line that prints `lamps`. In a new working chunk, expand `lamps` to one row per failed bulb, and summarize the 50 lifetimes: the count, the number of distinct failure times, and the mean, standard deviation, median, minimum, and maximum. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -214,7 +212,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-2
 #| echo: false
 learnr2::question(
-  "Remove the bare lamps print from the data chunk so lamps loads quietly. Start a new working chunk that filters lamps to rows where f > 0, expands each row by its failure count f so there is one row per bulb, and summarizes total bulbs n, distinct failure times, mean, standard deviation, median, minimum, and maximum lifetime in hours. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the line that prints lamps. In a new working chunk, expand lamps to one row per failed bulb, and summarize the 50 lifetimes: the count, the number of distinct failure times, and the mean, standard deviation, median, minimum, and maximum. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -241,11 +239,11 @@ lamps |>
 
 ###
 
-All `50` bulbs burned continuously for at least `840` hours (35 days) before the first two failed, averaging `1,413.8` hours (`sd = 346.5`, `median = 1,446`) with one long-lived outlier reaching `2,568` hours. Expanding frequency counts into 50 individual lifetimes prepares the vector for likelihood evaluation.
+Every bulb lasted at least 840 hours, and the average lifetime was 1,413.8 hours. A table of counts per inspection, expanded to one row per bulb, gives the 50 lifetimes that the likelihood needs.
 
 ### Exercise 3
 
-Before fitting the lamps, check how Weibull shape $k$ controls survival $S(t)$ and the instantaneous hazard rate $h(t) = f(t) / S(t)$. Replace the code in the working chunk to evaluate a Weibull model with scale `lambda = 3` across shapes `k = c(0.8, 1, 4)` and durations `t = c(1, 3, 6)`, reporting `cdf`, `survival`, `pdf`, and `hazard`. Render.
+Before fitting the lamps, see how the shape `k` controls survival and the *hazard*, the instantaneous failure rate. For a Weibull with scale 3, calculate the cumulative probability, survival, density, and hazard at times 1, 3, and 6, for shapes 0.8, 1, and 4. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -253,7 +251,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-3
 #| echo: false
 learnr2::question(
-  "Before fitting the lamps, check how Weibull shape k controls survival S(t) and the instantaneous hazard rate h(t) = f(t) / S(t). Replace the code in the working chunk to evaluate a Weibull model with scale lambda = 3 across shapes k = c(0.8, 1, 4) and durations t = c(1, 3, 6), reporting cdf, survival, pdf, and hazard. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Before fitting the lamps, see how the shape k controls survival and the hazard, the instantaneous failure rate. For a Weibull with scale 3, calculate the cumulative probability, survival, density, and hazard at times 1, 3, and 6, for shapes 0.8, 1, and 4. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -276,11 +274,11 @@ expand_grid(k = c(0.8, 1, 4), t = c(1, 3, 6)) |>
 
 ###
 
-At $t = \lambda = 3$, survival equals $e^{-1} = 0.368$ for every shape $k$. Hazard `pdf / survival` declines from `0.332` to `0.232` when $k = 0.8$ (as in shelter adoptions where remaining dogs wait longer), stays constant at `0.333` when $k = 1$, and surges from `0.049` to `10.7` when $k = 4$ as aging parts wear out.
+With `k` below 1 the hazard falls over time, with `k` of 1 it stays constant, and with `k` of 4 it rises steeply as parts wear out. A falling hazard fits shelter adoptions, where the dogs that remain tend to wait longer.
 
 ### Exercise 4
 
-Add a separate chunk above your working chunk that builds a reusable object `bulb_post` on a $51 \times 51$ uniform grid (`lambda` from `1000` to `2000` and `k` from `1` to `10`). Sum the Weibull log-densities of all 50 bulb lifetimes for each `(lambda, k)` pair, shift by the maximum log-likelihood before exponentiating to avoid underflow, normalize `posterior`, add `weibull_mean = lambda * gamma(1 + 1 / k)`, and display the top 5 rows by `posterior` in the working chunk. Render.
+Above the working chunk, add a chunk that saves the 50 lifetimes as `bulb_hours` and builds `bulb_post`: a Weibull posterior with a uniform prior on 51 values of `lambda` from 1000 to 2000 and 51 of `k` from 1 to 10, plus each cell's mean lifetime. In the working chunk, show the 5 most probable cells. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -288,7 +286,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-4
 #| echo: false
 learnr2::question(
-  "Add a separate chunk above your working chunk that builds a reusable object bulb_post on a 51 x 51 uniform grid (lambda from 1000 to 2000 and k from 1 to 10). Sum the Weibull log-densities of all 50 bulb lifetimes for each (lambda, k) pair, shift by the maximum log-likelihood before exponentiating to avoid underflow, normalize posterior, add weibull_mean = lambda * gamma(1 + 1 / k), and display the top 5 rows by posterior in the working chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Above the working chunk, add a chunk that saves the 50 lifetimes as bulb_hours and builds bulb_post: a Weibull posterior with a uniform prior on 51 values of lambda from 1000 to 2000 and 51 of k from 1 to 10, plus each cell's mean lifetime. In the working chunk, show the 5 most probable cells. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -324,13 +322,15 @@ bulb_post |>
   slice_head(n = 5)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-Multiplying 50 densities around $10^{-4}$ directly produces values near $10^{-200}$, so summing log-densities and subtracting `max(loglik)` keeps every cell numerically stable. Posterior mass concentrates sharply near $\lambda = 1,540$ to $1,560$ hours and $k = 4.24$ to $4.42$, confirming steep filament wear-out ($k \gg 1$).
+The most probable cells have `lambda` from 1,540 to 1,560 hours and `k` from 4.24 to 4.42. The grid evaluates the likelihood of all 50 lifetimes at each of its 2,601 cells.
 
 ### Exercise 5
 
-Remove the `slice_head()` preview from the `bulb_post` chunk so `bulb_post` builds quietly. In your working chunk below it, extract the marginal posteriors of `lambda` and `k` (summing `posterior` over the other parameter) to report each parameter's posterior mean, posterior SD, 90% credible interval (5th and 95th percentiles), and endpoint boundary probability, alongside the posterior expected bulb lifetime `sum(weibull_mean * posterior)`. Render.
+In the working chunk, find the marginal posteriors of `lambda` and `k`. Show each one's posterior mean, standard deviation, 90% credible interval, and probability at the grid's edges, plus the posterior expected bulb lifetime. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -338,7 +338,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-5
 #| echo: false
 learnr2::question(
-  "Remove the slice_head() preview from the bulb_post chunk so bulb_post builds quietly. In your working chunk below it, extract the marginal posteriors of lambda and k (summing posterior over the other parameter) to report each parameter's posterior mean, posterior SD, 90% credible interval (5th and 95th percentiles), and endpoint boundary probability, alongside the posterior expected bulb lifetime sum(weibull_mean * posterior). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the working chunk, find the marginal posteriors of lambda and k. Show each one's posterior mean, standard deviation, 90% credible interval, and probability at the grid's edges, plus the posterior expected bulb lifetime. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -387,11 +387,11 @@ bind_rows(
 
 ###
 
-Scale `lambda` has a posterior mean of `1,553.3` hours (`90%` credible interval `1,460` to `1,640`) and shape `k` averages `4.25` (`3.52` to `4.96`), while endpoint probabilities below `10^-9` verify that the prior grid is wide enough. Weighting $\lambda\,\Gamma(1 + 1/k)$ across all `2,601` cells gives an expected bulb lifetime of `1,412.7` hours.
+The posterior means are 1,553.3 hours for `lambda` and 4.25 for `k`, and almost no probability sits at the grid's edges. Averaging each cell's mean lifetime over the posterior gives an expected bulb lifetime of 1,412.7 hours.
 
 ### Exercise 6
 
-When an ongoing study is inspected before every subject has experienced the event --- like monitoring shelter dogs over an 8-week window or ending a bulb test early --- ongoing durations are *right-censored*: we know only that lifetime exceeds cutoff $T$. Replace the working chunk to simulate stopping the lamp test at `1,400` hours (`24` failed bulbs with `h <= 1400` and `26` surviving bulbs right-censored at `1,400`), comparing a naive uncensored-only update against the survival update that multiplies by $S(1400)^{26}$ for the `26` still-burning bulbs. Render.
+Suppose the test had stopped at 1,400 hours, with 24 bulbs failed and 26 still burning. Compare a naive update using only the 24 failures with one that also uses the survival probability of the 26 bulbs still burning. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -399,7 +399,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-6
 #| echo: false
 learnr2::question(
-  "When an ongoing study is inspected before every subject has experienced the event --- like monitoring shelter dogs over an 8-week window or ending a bulb test early --- ongoing durations are right-censored: we know only that lifetime exceeds cutoff T. Replace the working chunk to simulate stopping the lamp test at 1,400 hours (24 failed bulbs with h <= 1400 and 26 surviving bulbs right-censored at 1,400), comparing a naive uncensored-only update against the survival update that multiplies by S(1400)^26 for the 26 still-burning bulbs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose the test had stopped at 1,400 hours, with 24 bulbs failed and 26 still burning. Compare a naive update using only the 24 failures with one that also uses the survival probability of the 26 bulbs still burning. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -438,11 +438,11 @@ bulb_post |>
 
 ###
 
-Dropping the `26` surviving bulbs biases expected lifetime down by `289` hours (`1,123.7` vs `1,412.7` hours) because only early failures enter the calculation, the exact bias that arises when un-adopted shelter dogs are omitted. Weighting those `26` survivors by $S(1400) = 1 - F(1400)$ recovers `1,406.1` hours (`lambda = 1,532.4`) while saving `1,168` hours of lab runtime.
+Ignoring the 26 bulbs still burning lowers the expected lifetime to 1,123.7 hours, while counting them recovers 1,406.1. These bulbs are *right-censored*: we know only that each lifetime is longer than 1,400 hours.
 
 ### Exercise 7
 
-Even the full 50-bulb table contains *interval-censored* observations: the researchers inspected the room every `12` hours, so a failure recorded at `h` actually occurred inside `(h - 12, h]`. Replace the working chunk to update the $51 \times 51$ grid using the interval probability $F(h) - F(h - 12)$ for each of the 50 bulbs, comparing the exact-time PDF and 12-hour interval posterior means of `lambda`, `k`, and expected bulb lifetime. Render.
+The researchers checked every 12 hours, so a failure recorded at `h` happened sometime in the 12 hours before. Update the grid with the probability of failing in each bulb's 12-hour window, and compare the posterior means of `lambda`, `k`, and lifetime with the exact-time update. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -450,7 +450,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: weibull-survival-and-light-bulb-lifetimes-7
 #| echo: false
 learnr2::question(
-  "Even the full 50-bulb table contains interval-censored observations: the researchers inspected the room every 12 hours, so a failure recorded at h actually occurred inside (h - 12, h]. Replace the working chunk to update the 51 x 51 grid using the interval probability F(h) - F(h - 12) for each of the 50 bulbs, comparing the exact-time PDF and 12-hour interval posterior means of lambda, k, and expected bulb lifetime. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The researchers checked every 12 hours, so a failure recorded at h happened sometime in the 12 hours before. Update the grid with the probability of failing in each bulb's 12-hour window, and compare the posterior means of lambda, k, and lifetime with the exact-time update. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -485,19 +485,44 @@ bulb_post |>
 
 ###
 
-Accounting for the 12-hour inspection window lowers expected bulb lifetime by `5.91` hours, from `1,412.7` to `1,406.8` hours. Because bulbs expiring within a 12-hour interval fail near its midpoint on average, treating `h` as exact adds roughly `6` hours (`0.4%`), confirming that the PDF update is a close approximation here.
+These records are *interval-censored*: each failure is known only to fall inside a 12-hour window. Using the windows lowers the expected lifetime by just 5.91 hours, so treating the times as exact is a close approximation.
 
 ### Exercise 8
 
-Suppose you install `100` new light bulbs of this model and check them after `1,000` hours. Replace the working chunk to compute two predictive distributions over `dead = 0:100`: a single binomial distribution assuming known parameters `lambda = 1550` and `k = 4.25`, and the posterior predictive mixture weighting each cell's binomial distribution by `bulb_post$posterior`. Summarize each distribution's mean, SD, 90% predictive interval (5th to 95th percentile), and probability of `20` or more dead bulbs. Render.
-
-In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+In your own words, what is the difference between a right-censored observation and an interval-censored one?
 
 ```{r}
 #| label: weibull-survival-and-light-bulb-lifetimes-8
 #| echo: false
 learnr2::question(
-  "Suppose you install 100 new light bulbs of this model and check them after 1,000 hours. Replace the working chunk to compute two predictive distributions over dead = 0:100: a single binomial distribution assuming known parameters lambda = 1550 and k = 4.25, and the posterior predictive mixture weighting each cell's binomial distribution by bulb_post$posterior. Summarize each distribution's mean, SD, 90% predictive interval (5th to 95th percentile), and probability of 20 or more dead bulbs. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In your own words, what is the difference between a right-censored observation and an interval-censored one?",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+A right-censored observation tells us only that the event has not happened yet, so the lifetime is longer than some cutoff. An interval-censored observation tells us that the event happened inside a known window, such as the 12 hours between inspections.
+
+###
+
+Each kind of record enters the likelihood in its own way. An exact time uses the density, a right-censored one uses the survival function, and an interval uses a difference of two cumulative probabilities.
+
+### Exercise 9
+
+Suppose you install 100 new bulbs and check them after 1,000 hours. Calculate the distribution of the number of dead bulbs two ways: assuming `lambda` is 1550 and `k` is 4.25, and averaging over `bulb_post`. Show each one's mean, standard deviation, 90% interval, and probability of 20 or more dead. Render.
+
+In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
+
+```{r}
+#| label: weibull-survival-and-light-bulb-lifetimes-9
+#| echo: false
+learnr2::question(
+  "Suppose you install 100 new bulbs and check them after 1,000 hours. Calculate the distribution of the number of dead bulbs two ways: assuming lambda is 1550 and k is 4.25, and averaging over bulb_post. Show each one's mean, standard deviation, 90% interval, and probability of 20 or more dead. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -506,7 +531,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-8-answer
+#| label: weibull-survival-and-light-bulb-lifetimes-9-answer
 #| echo: true
 tibble(dead = 0:100) |>
   mutate(
@@ -537,19 +562,19 @@ tibble(dead = 0:100) |>
 
 ###
 
-At fixed `lambda = 1550` and `k = 4.25`, a single bulb fails before `1,000` hours with probability `14.4%`, giving a binomial mean of `14.4` (`sd = 3.51`, 90% interval `9` to `20`). Mixing across `bulb_post` widens the standard deviation by `45%` to `5.10` (`90%` interval `7` to `24`) and more than doubles the chance of seeing `20` or more dead bulbs (`16.7%` vs `7.7%`).
+Averaging over the posterior, instead of fixing the parameters, widens the 90% interval from 9 to 20 dead bulbs to 7 to 24. This mixture is the *posterior predictive distribution*.
 
-### Exercise 9
+### Exercise 10
 
-Now suppose you actually return at `1,000` hours and find `20` dead bulbs (`left-censored` before `1,000` hours) and `80` working bulbs (`right-censored` past `1,000` hours). Replace the working chunk to update `bulb_post` with the binomial likelihood of observing `20` failures out of `100` at `1,000` hours, reporting the posterior means of `lambda`, `k`, and expected bulb lifetime before and after that inspection. Render.
+Now suppose you return at 1,000 hours and find 20 dead bulbs and 80 still working. Update `bulb_post` with the binomial likelihood of 20 failures out of 100, and show the posterior means of `lambda`, `k`, and lifetime before and after. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-9
+#| label: weibull-survival-and-light-bulb-lifetimes-10
 #| echo: false
 learnr2::question(
-  "Now suppose you actually return at 1,000 hours and find 20 dead bulbs (left-censored before 1,000 hours) and 80 working bulbs (right-censored past 1,000 hours). Replace the working chunk to update bulb_post with the binomial likelihood of observing 20 failures out of 100 at 1,000 hours, reporting the posterior means of lambda, k, and expected bulb lifetime before and after that inspection. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Now suppose you return at 1,000 hours and find 20 dead bulbs and 80 still working. Update bulb_post with the binomial likelihood of 20 failures out of 100, and show the posterior means of lambda, k, and lifetime before and after. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -558,7 +583,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-9-answer
+#| label: weibull-survival-and-light-bulb-lifetimes-10-answer
 #| echo: true
 bulb_post |>
   mutate(
@@ -577,19 +602,19 @@ bulb_post |>
 
 ###
 
-Finding `20` burned-out bulbs when `14.6` were expected pulls the posterior expected lifetime down by `34.3` hours (`1,412.7` to `1,378.4` hours) and shifts `k` from `4.25` to `3.97`. That single binomial factor simultaneously combines 20 left-censored failures ($F(1000)^{20}$) with 80 right-censored survivors ($S(1000)^{80}$).
+Finding 20 dead bulbs, more than expected, lowers the expected lifetime from 1,412.7 to 1,378.4 hours. The 20 failures are *left-censored*, known only to fall before 1,000 hours, and the 80 survivors are right-censored.
 
-### Exercise 10
+### Exercise 11
 
-Replace the working chunk with a line plot comparing the `Known Parameters` (`lambda = 1550, k = 4.25`) and `Posterior Predictive` probability mass functions across `dead = 0:35` dead bulbs out of `100` after `1,000` hours. Render.
+Replace the working chunk with a line plot of the two predictive distributions, known parameters and posterior predictive, across 0 to 35 dead bulbs out of 100 after 1,000 hours. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-10
+#| label: weibull-survival-and-light-bulb-lifetimes-11
 #| echo: false
 learnr2::question(
-  "Replace the working chunk with a line plot comparing the Known Parameters (lambda = 1550, k = 4.25) and Posterior Predictive probability mass functions across dead = 0:35 dead bulbs out of 100 after 1,000 hours. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the working chunk with a line plot of the two predictive distributions, known parameters and posterior predictive, across 0 to 35 dead bulbs out of 100 after 1,000 hours. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -600,7 +625,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-10-answer
+#| label: weibull-survival-and-light-bulb-lifetimes-11-answer
 #| echo: true
 #| fig-alt: "Two-line chart of probability against dead bulb count from 0 to 35 for Known Parameters and Posterior Predictive. Known Parameters peaks higher near 0.114 at 14 dead bulbs, while Posterior Predictive peaks near 0.080 at 13 dead bulbs and spreads wider into both tails."
 tibble(dead = 0:35) |>
@@ -624,19 +649,19 @@ tibble(dead = 0:35) |>
 
 ###
 
-The known-parameter curve peaks at `11.4%` for `14` dead bulbs, whereas the posterior predictive mixture peaks lower at `8.0%` near `13` dead bulbs and carries visibly heavier tails below `8` and above `20` failures.
+The known-parameter curve peaks at 11.4% for 14 dead bulbs. The posterior predictive curve peaks lower, at 8.0%, with heavier tails.
 
-### Exercise 11
+### Exercise 12
 
-Improve the predictive distribution plot. Add points along each curve, format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle contrasting the `7 to 24` vs `9 to 20` 90% predictive intervals, and a caption naming the 50-bulb experiment and source. Render.
+Improve the plot. Add points along each curve, show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the experiment and source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-11
+#| label: weibull-survival-and-light-bulb-lifetimes-12
 #| echo: false
 learnr2::question(
-  "Improve the predictive distribution plot. Add points along each curve, format the y-axis as percentages, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle contrasting the 7 to 24 vs 9 to 20 90% predictive intervals, and a caption naming the 50-bulb experiment and source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Add points along each curve, show the y-axis as percentages, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the experiment and source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -647,7 +672,7 @@ learnr2::question(
 ###
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-11-answer
+#| label: weibull-survival-and-light-bulb-lifetimes-12-answer
 #| echo: true
 #| fig-alt: "Polished line-and-point chart of predictive probabilities formatted as percentages for the number of dead bulbs out of 100 after 1,000 hours. Propagating parameter uncertainty widens the 90% predictive interval from 9-20 under Known Parameters to 7-24 under Posterior Predictive."
 tibble(dead = 0:35) |>
@@ -682,9 +707,34 @@ tibble(dead = 0:35) |>
 
 ###
 
-Treating point estimates ($\lambda = 1,550, k = 4.25$) as known truth hides the uncertainty from having tested only `50` lamps. Averaging binomials over the joint posterior produces realistic spare-bulb inventory bounds (`7` to `24` replacements at `1,000` hours).
+Treating 1,550 hours and 4.25 as known hides the uncertainty from testing only 50 lamps. Averaging over the joint posterior gives a more realistic range for spare bulbs, 7 to 24 at 1,000 hours.
 
-### Exercise 12
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: weibull-survival-and-light-bulb-lifetimes-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the predicted number of dead bulbs out of 100 after 1,000 hours, with the parameters fixed and averaged over the posterior. Parameter uncertainty widens the 90% predictive interval from 9 to 20 dead bulbs to 7 to 24.
+
+###
+
+A posterior predictive distribution combines two kinds of uncertainty: the randomness of which bulbs fail, and our uncertainty about the parameters.
+
+### Exercise 14
 
 Commit `analysis.qmd` with the message below, and push.
 
@@ -695,7 +745,7 @@ Add Weibull light bulb survival analysis
 In the bash Terminal, run `git log --oneline -3`. CP/CR.
 
 ```{r}
-#| label: weibull-survival-and-light-bulb-lifetimes-12
+#| label: weibull-survival-and-light-bulb-lifetimes-14
 #| echo: false
 learnr2::question(
   "Commit analysis.qmd with the message below, and push. Add Weibull light bulb survival analysis In the bash Terminal, run git log --oneline -3. CP/CR.",
@@ -713,11 +763,11 @@ a7c03f4 Initial commit
 
 ###
 
-Every update in this section operated on the same two-parameter grid and changed only how each record entered the likelihood: $f(t)$ for exact lifetimes, $S(t)$ for right-censored lower bounds, $F(t_2) - F(t_1)$ for interval checks, and $F(t)$ for left-censored counts.
+A Weibull shape of about 4, as for these bulbs, means wear-out. The risk of failure rises steeply as a bulb ages.
 
 ## Gamma exceedance in Seattle rainfall
 
-Survival analysis applies to any non-negative quantity where we care about the survival --- or *exceedance* --- function $S(x) = P(X > x) = 1 - F(x)$, not only durations in time. Hydrologists model positive daily rainfall totals with a two-parameter [gamma distribution](https://en.wikipedia.org/wiki/Gamma_distribution) with shape $k > 0$ and scale $\theta > 0$, whose mean is $k\theta$ and variance is $k\theta^2$. Using one month of observations from the [National Oceanic and Atmospheric Administration](https://www.ncei.noaa.gov/cdo-web/) (NOAA) in Seattle, we will estimate $(k, \theta)$ on a Bayesian grid, test right-censored gauge saturation, and extrapolate the risk of an extreme storm exceeding `1.5` inches.
+Survival analysis applies to any positive quantity, not only durations: for rainfall, $S(x) = P(X > x)$ is the probability of *exceeding* $x$ inches. Hydrologists model daily rainfall with a [gamma distribution](https://en.wikipedia.org/wiki/Gamma_distribution), with shape $k$ and scale $\theta$, and here we use Seattle data from the [National Oceanic and Atmospheric Administration](https://www.ncei.noaa.gov/cdo-web/) (NOAA).
 
 ### Exercise 1
 
@@ -748,11 +798,11 @@ lamps.csv
 
 ###
 
-`2203951.csv` is a NOAA Climate Data Online station extract recording daily weather observations at Seattle-Tacoma International Airport (`USW00024233`) across all `31` days of May 2020.
+`2203951.csv` holds daily weather observations at Seattle-Tacoma International Airport for all 31 days of May 2020, from NOAA Climate Data Online.
 
 ### Exercise 2
 
-Add a new chunk to `analysis.qmd` that reads `data/2203951.csv` into a tibble named `weather`, keeping column-type messages out of the rendered page, and prints `weather` selecting `STATION`, `NAME`, `DATE`, `AWND`, `PRCP`, `TMAX`, and `TMIN`. Render.
+Add a chunk that reads `data/2203951.csv` into a tibble named `weather`, without the column-type message, and prints `STATION`, `NAME`, `DATE`, `AWND`, `PRCP`, `TMAX`, and `TMIN`. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -760,7 +810,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-2
 #| echo: false
 learnr2::question(
-  "Add a new chunk to analysis.qmd that reads data/2203951.csv into a tibble named weather, keeping column-type messages out of the rendered page, and prints weather selecting STATION, NAME, DATE, AWND, PRCP, TMAX, and TMIN. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Add a chunk that reads data/2203951.csv into a tibble named weather, without the column-type message, and prints STATION, NAME, DATE, AWND, PRCP, TMAX, and TMIN. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -778,11 +828,11 @@ weather |>
 
 ###
 
-Each row represents one calendar day at Seattle-Tacoma Airport, with total precipitation `PRCP` in inches, average wind speed `AWND` in miles per hour, and temperature extremes `TMAX` and `TMIN` in degrees Fahrenheit. Three trailing weather-type columns (`WT01`, `WT03`, `WT08`) flag fog, thunder, and smoke or haze.
+Each row is one day. `PRCP` is total precipitation in inches, `AWND` is average wind speed in miles per hour, and `TMAX` and `TMIN` are temperatures in degrees Fahrenheit.
 
 ### Exercise 3
 
-Remove the preview pipe from the `weather` data chunk so `weather` loads quietly. Start a new working chunk for this section that summarizes `weather`: total days, count and proportion of rainy days (`PRCP > 0`), and --- among rainy days --- the mean, SD, median, maximum rainfall, and count of days exceeding `1.5` inches. Render.
+Remove the preview from the `weather` chunk. In a new working chunk, summarize the days: how many there are, how many and what share had rain, and, for rainy days, the mean, standard deviation, median, and maximum rainfall and the number above 1.5 inches. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -790,7 +840,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-3
 #| echo: false
 learnr2::question(
-  "Remove the preview pipe from the weather data chunk so weather loads quietly. Start a new working chunk for this section that summarizes weather: total days, count and proportion of rainy days (PRCP > 0), and --- among rainy days --- the mean, SD, median, maximum rainfall, and count of days exceeding 1.5 inches. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Remove the preview from the weather chunk. In a new working chunk, summarize the days: how many there are, how many and what share had rain, and, for rainy days, the mean, standard deviation, median, and maximum rainfall and the number above 1.5 inches. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -816,11 +866,11 @@ weather |>
 
 ###
 
-Rain fell on `14` of May's `31` days (`45.2%`), with right-skewed totals whose mean (`0.223` in) is more than twice the median (`0.110` in). Because the wettest day (`1.14` in on May 30) stayed below `1.5` inches, empirical counting gives `0` exceedances and requires a parametric distribution to extrapolate into the upper tail.
+Rain fell on 14 of the 31 days, and the wettest day had 1.14 inches. With no day above 1.5 inches, counting cannot estimate that risk, so we need a distribution that extends past the data.
 
 ### Exercise 4
 
-Add a separate chunk above this section's working chunk that builds a reusable object `gamma_post` on a $51 \times 51$ uniform grid (`k` from `0.01` to `2.00` and `theta` from `0.01` to `1.50`). Sum the gamma log-densities (passing `shape = k` and `scale = theta`) across the `14` positive rainfalls, normalize `posterior`, add `gamma_mean = k * theta`, and display the top 5 rows by `posterior` in your working chunk. Render.
+Above the working chunk, add a chunk that saves the 14 rainfall amounts as `rainy_prcp` and builds `gamma_post`: a gamma posterior with a uniform prior on 51 values of shape `k` from 0.01 to 2.00 and 51 of scale `theta` from 0.01 to 1.50, plus each cell's mean. In the working chunk, show the 5 most probable cells. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -828,7 +878,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-4
 #| echo: false
 learnr2::question(
-  "Add a separate chunk above this section's working chunk that builds a reusable object gamma_post on a 51 x 51 uniform grid (k from 0.01 to 2.00 and theta from 0.01 to 1.50). Sum the gamma log-densities (passing shape = k and scale = theta) across the 14 positive rainfalls, normalize posterior, add gamma_mean = k * theta, and display the top 5 rows by posterior in your working chunk. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Above the working chunk, add a chunk that saves the 14 rainfall amounts as rainy_prcp and builds gamma_post: a gamma posterior with a uniform prior on 51 values of shape k from 0.01 to 2.00 and 51 of scale theta from 0.01 to 1.50, plus each cell's mean. In the working chunk, show the 5 most probable cells. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -863,13 +913,15 @@ gamma_post |>
   slice_head(n = 5)
 ```
 
+The rest of this section uses this object. If your numbers differ from ours, replace your code with ours.
+
 ###
 
-R's gamma distribution functions default to `rate = 1` unless `scale` is named explicitly, so passing `scale = theta` avoids inverting the scale parameter. The top grid cells cluster near $k = 0.89$ and $\theta = 0.25$ inches (`gamma_mean = 0.220` in), where $k < 1$ places high density on light drizzles alongside a long upper tail.
+The most probable cells have `k` near 0.89 and `theta` near 0.25 inches. A shape below 1 puts high density on light drizzles, with a long tail of heavy storms.
 
 ### Exercise 5
 
-Keep `gamma_post` building quietly in its own chunk. In your working chunk below it, extract the marginal posterior distributions of `k` and `theta` to report each parameter's posterior mean, posterior SD, 90% credible interval (5th to 95th percentile), and endpoint boundary probability, along with the posterior expected rainy-day mean `sum(gamma_mean * posterior)`. Render.
+In the working chunk, find the marginal posteriors of `k` and `theta`. Show each one's posterior mean, standard deviation, 90% credible interval, and probability at the grid's edges, plus the posterior expected rainfall on a rainy day. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -877,7 +929,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-5
 #| echo: false
 learnr2::question(
-  "Keep gamma_post building quietly in its own chunk. In your working chunk below it, extract the marginal posterior distributions of k and theta to report each parameter's posterior mean, posterior SD, 90% credible interval (5th to 95th percentile), and endpoint boundary probability, along with the posterior expected rainy-day mean sum(gamma_mean * posterior). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "In the working chunk, find the marginal posteriors of k and theta. Show each one's posterior mean, standard deviation, 90% credible interval, and probability at the grid's edges, plus the posterior expected rainfall on a rainy day. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -926,11 +978,11 @@ bind_rows(
 
 ###
 
-With only `14` rainy days, shape `k` spans `0.448` to `1.363` (`mean = 0.844`) and scale `theta` spans `0.159` to `0.785` inches (`mean = 0.368` in), while boundary probabilities below `0.06%` verify that both prior ranges are wide enough. Right skewness in `theta` lifts the expected rainy-day mean to `0.272` inches.
+With only 14 rainy days, both parameters are uncertain: `theta` ranges from 0.159 to 0.785 inches. Its long right tail lifts the expected rainfall on a rainy day to 0.272 inches.
 
 ### Exercise 6
 
-Because the sample mean pins down the product $k\theta \approx 0.22$ inches, plausible values of $k$ and $\theta$ trade off inversely across the joint posterior. Replace the working chunk to compute the posterior correlation between `k` and `theta`, comparing the actual joint posterior SD of `gamma_mean = k * theta` against the SD that `k * theta` would have if `k` and `theta` were independent with the same marginal distributions. Render.
+The data pin down the mean rainfall, `k` times `theta`, so the two parameters trade off. Calculate their posterior correlation, and compare the standard deviation of the mean rainfall with what it would be if `k` and `theta` were independent. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -938,7 +990,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-6
 #| echo: false
 learnr2::question(
-  "Because the sample mean pins down the product k * theta ~ 0.22 inches, plausible values of k and theta trade off inversely across the joint posterior. Replace the working chunk to compute the posterior correlation between k and theta, comparing the actual joint posterior SD of gamma_mean = k * theta against the SD that k * theta would have if k and theta were independent with the same marginal distributions. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "The data pin down the mean rainfall, k times theta, so the two parameters trade off. Calculate their posterior correlation, and compare the standard deviation of the mean rainfall with what it would be if k and theta were independent. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -965,11 +1017,11 @@ gamma_post |>
 
 ###
 
-Shape `k` and scale `theta` have a strong negative posterior correlation of `-0.643` because larger shapes pair with smaller scales along a ridge of nearly constant mean rainfall. Keeping the full joint posterior holds the SD of `k * theta` to `0.097` inches, less than half the `0.214`-inch SD implied by treating the two marginals as independent.
+The posterior correlation is -0.643, because larger shapes pair with smaller scales. Keeping the joint posterior holds the standard deviation of the mean to 0.097 inches, less than half of the 0.214 that independence would imply.
 
 ### Exercise 7
 
-Rain gauges can overflow or saturate during intense downpours, turning heavy storm totals into right-censored lower bounds. Replace the working chunk to test a gauge capped at `0.50` inches (`12` exact rainy days with `PRCP <= 0.50` and `2` right-censored storms on May 16 and May 30 known only to exceed `0.50` inches), comparing an uncensored-only update against the survival update multiplying by $S(0.50)^2$ on posterior mean rainfall and exceedance risk $P(\text{PRCP} > 1.5)$. Render.
+Suppose the rain gauge overflowed above 0.50 inches, so the 2 wettest days are known only to exceed 0.50. Compare a naive update that drops those 2 days with one that uses their survival probability, on the posterior mean rainfall and the chance of more than 1.5 inches. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -977,7 +1029,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-7
 #| echo: false
 learnr2::question(
-  "Rain gauges can overflow or saturate during intense downpours, turning heavy storm totals into right-censored lower bounds. Replace the working chunk to test a gauge capped at 0.50 inches (12 exact rainy days with PRCP <= 0.50 and 2 right-censored storms on May 16 and May 30 known only to exceed 0.50 inches), comparing an uncensored-only update against the survival update multiplying by S(0.50)^2 on posterior mean rainfall and exceedance risk P(PRCP > 1.5). Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Suppose the rain gauge overflowed above 0.50 inches, so the 2 wettest days are known only to exceed 0.50. Compare a naive update that drops those 2 days with one that uses their survival probability, on the posterior mean rainfall and the chance of more than 1.5 inches. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1017,11 +1069,11 @@ gamma_post |>
 
 ###
 
-Discarding the two overflowed storm days cuts estimated rainy-day precipitation nearly in half (`0.142` vs `0.272` in) and understates extreme rainfall risk above `1.5` inches twentyfold (`0.067%` vs `1.38%`). Retaining those two days via the gamma survival probability $S(0.50)$ recovers `0.264` inches and a `1.37%` exceedance probability without knowing the exact storm totals.
+Dropping the two overflowed days cuts the estimated rainfall on a rainy day nearly in half, to 0.142 inches. Keeping them through the survival probability recovers 0.264 inches, without knowing their exact totals.
 
 ### Exercise 8
 
-Using the full uncapped `gamma_post`, compare the Bayesian posterior predictive exceedance probability $P(\text{PRCP} > x)$ and expected return interval `1 / P(PRCP > x)` (in rainy days) at thresholds `x = c(0.5, 1.0, 1.5)` inches against a single plug-in gamma model fixed at the maximum-likelihood estimates `k = 0.890` and `theta = 0.250`. Render.
+Using `gamma_post`, calculate the posterior predictive probability that a rainy day exceeds 0.5, 1.0, and 1.5 inches, and the expected number of rainy days between such events. Compare with a single gamma model fixed at `k` of 0.890 and `theta` of 0.250. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1029,7 +1081,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-8
 #| echo: false
 learnr2::question(
-  "Using the full uncapped gamma_post, compare the Bayesian posterior predictive exceedance probability P(PRCP > x) and expected return interval 1 / P(PRCP > x) (in rainy days) at thresholds x = c(0.5, 1.0, 1.5) inches against a single plug-in gamma model fixed at the maximum-likelihood estimates k = 0.890 and theta = 0.250. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Using gamma_post, calculate the posterior predictive probability that a rainy day exceeds 0.5, 1.0, and 1.5 inches, and the expected number of rainy days between such events. Compare with a single gamma model fixed at k of 0.890 and theta of 0.250. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1056,11 +1108,11 @@ tibble(threshold_in = c(0.5, 1.0, 1.5)) |>
 
 ###
 
-Under the Bayesian posterior predictive mixture, a rainy May day in Seattle exceeds `1.5` inches with probability `1.38%` --- once every `72.6` rainy days on average --- more than seven times the `0.19%` (`1` in `538` rainy days) given by the plug-in MLE. Averaging over plausible larger scale values ($\theta$ up to `0.785` in) thickens the predictive tail substantially.
+Averaging over the posterior, a rainy day exceeds 1.5 inches with probability 1.38%, more than seven times the 0.19% from the fixed model. Plausible larger values of `theta` thicken the tail.
 
 ### Exercise 9
 
-`gamma_post` conditions on rain occurring (`PRCP > 0`), so finding the unconditional probability of `> 1.5` inches on a random May calendar day multiplies $P(\text{PRCP} > 0)$ by $P(\text{PRCP} > 1.5 \mid \text{PRCP} > 0)$. Replace the working chunk to update a uniform 101-point grid for $p_{\text{rain}}$ with `14` rainy days out of `31`, then combine its posterior mean with `gamma_post` to report conditional rainy-day risk, unconditional May daily risk, and expected May calendar days between `> 1.5`-inch storms. Render.
+`gamma_post` assumes it is raining. Estimate the probability of rain on a May day with a uniform 101-point grid and 14 rainy days out of 31, and combine it with `gamma_post` to find the chance that a May day has more than 1.5 inches, and the expected days between such storms. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1068,7 +1120,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-9
 #| echo: false
 learnr2::question(
-  "gamma_post conditions on rain occurring (PRCP > 0), so finding the unconditional probability of > 1.5 inches on a random May calendar day multiplies P(PRCP > 0) by P(PRCP > 1.5 | PRCP > 0). Replace the working chunk to update a uniform 101-point grid for p_rain with 14 rainy days out of 31, then combine its posterior mean with gamma_post to report conditional rainy-day risk, unconditional May daily risk, and expected May calendar days between > 1.5-inch storms. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "gamma_post assumes it is raining. Estimate the probability of rain on a May day with a uniform 101-point grid and 14 rainy days out of 31, and combine it with gamma_post to find the chance that a May day has more than 1.5 inches, and the expected days between such storms. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1099,11 +1151,11 @@ tibble(
 
 ###
 
-Combining the `45.5%` posterior rainy-day probability (`15 / 33` under a uniform prior) with the `1.38%` conditional exceedance risk gives a `0.626%` unconditional chance on any May day. That corresponds to roughly one `> 1.5`-inch deluge every `159.7` May calendar days, or once every five Mays.
+A 45.5% chance of rain times a 1.38% chance of a deluge on a rainy day gives 0.626% for any May day. That is about one storm above 1.5 inches every five Mays.
 
 ### Exercise 10
 
-Replace the working chunk to compute rainy-day exceedance probabilities $P(\text{PRCP} > x)$ across `rain = round(seq(0.05, 2.00, by = 0.05), 2)` for three series --- `Bayesian Predictive` (mixed over `gamma_post`), `Plug-in MLE` (`k = 0.890, theta = 0.250`), and `Empirical` (`mean(rainy_prcp > x)`) --- printing the rows at `0.25`, `0.50`, `1.00`, and `1.50` inches. Render.
+For thresholds from 0.05 to 2.00 inches, in steps of 0.05, calculate the probability that a rainy day exceeds each one three ways: averaged over `gamma_post`, from the fixed model, and from the 14 observed days. Show the rows for 0.25, 0.50, 1.00, and 1.50 inches. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -1111,7 +1163,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: gamma-exceedance-in-seattle-rainfall-10
 #| echo: false
 learnr2::question(
-  "Replace the working chunk to compute rainy-day exceedance probabilities P(PRCP > x) across rain = round(seq(0.05, 2.00, by = 0.05), 2) for three series --- Bayesian Predictive (mixed over gamma_post), Plug-in MLE (k = 0.890, theta = 0.250), and Empirical (mean(rainy_prcp > x)) --- printing the rows at 0.25, 0.50, 1.00, and 1.50 inches. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "For thresholds from 0.05 to 2.00 inches, in steps of 0.05, calculate the probability that a rainy day exceeds each one three ways: averaged over gamma_post, from the fixed model, and from the 14 observed days. Show the rows for 0.25, 0.50, 1.00, and 1.50 inches. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
@@ -1138,11 +1190,11 @@ tibble(rain = round(seq(0.05, 2.00, by = 0.05), 2)) |>
 
 ###
 
-At `0.50` inches, `Bayesian Predictive` (`15.8%`) and `Empirical` (`14.3%`, or `2` of `14` days) agree closely, whereas by `1.50` inches `Empirical` hits `0` and `Bayesian Predictive` (`1.38%`) exceeds `Plug-in MLE` (`0.19%`) by a factor of seven.
+At 0.50 inches, the Bayesian and empirical probabilities agree closely, 15.8% and 14.3%. At 1.50 inches the empirical probability is 0, because no day in the data was that wet.
 
 ### Exercise 11
 
-Replace that table in the working chunk with a plot of rainy-day exceedance probability $P(\text{PRCP} > x)$ across `0.01` to `2.00` inches comparing `Bayesian Predictive`, `Plug-in MLE`, and `Empirical`, adding a dashed vertical reference line at `1.5` inches. Render.
+Replace the table with a plot of the three exceedance curves from 0.01 to 2.00 inches, with a dashed vertical line at 1.5 inches. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1150,7 +1202,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gamma-exceedance-in-seattle-rainfall-11
 #| echo: false
 learnr2::question(
-  "Replace that table in the working chunk with a plot of rainy-day exceedance probability P(PRCP > x) across 0.01 to 2.00 inches comparing Bayesian Predictive, Plug-in MLE, and Empirical, adding a dashed vertical reference line at 1.5 inches. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Replace the table with a plot of the three exceedance curves from 0.01 to 2.00 inches, with a dashed vertical line at 1.5 inches. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1183,11 +1235,11 @@ tibble(rain = seq(0.01, 2.00, length.out = 200)) |>
 
 ###
 
-Both smooth gamma curves follow the 14-day empirical step curve closely through light and moderate rain below `0.6` inches, before the empirical curve drops to `0` at `1.14` inches and the Bayesian predictive tail separates above the plug-in MLE curve.
+Both gamma curves follow the empirical step curve closely below 0.6 inches. Past the wettest day, 1.14 inches, the empirical curve is 0, and the Bayesian tail rises above the fixed model's.
 
 ### Exercise 12
 
-Improve the exceedance plot. Format the y-axis as percentages and the x-axis with `" in"` suffixes, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle contrasting the `1.38%` Bayesian vs `0.19%` plug-in probability above `1.5` inches, and a caption naming the `14` rainy days (of `31`) and NOAA Seattle-Tacoma source. Render.
+Improve the plot. Show the y-axis as percentages and the x-axis in inches, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the data and source, and a minimal theme. Render.
 
 Take a screenshot of the plot in your rendered page and paste it below.
 
@@ -1195,7 +1247,7 @@ Take a screenshot of the plot in your rendered page and paste it below.
 #| label: gamma-exceedance-in-seattle-rainfall-12
 #| echo: false
 learnr2::question(
-  "Improve the exceedance plot. Format the y-axis as percentages and the x-axis with \" in\" suffixes, drop the legend title, apply a minimal theme, and add a Title Case title, human-readable axis labels, a subtitle contrasting the 1.38% Bayesian vs 0.19% plug-in probability above 1.5 inches, and a caption naming the 14 rainy days (of 31) and NOAA Seattle-Tacoma source. Render. Take a screenshot of the plot in your rendered page and paste it below.",
+  "Improve the plot. Show the y-axis as percentages and the x-axis in inches, remove the legend title, and add a title, axis labels, a subtitle stating the main finding, a caption with the data and source, and a minimal theme. Render. Take a screenshot of the plot in your rendered page and paste it below.",
   type = "reflection",
   allow_image = TRUE,
   allow_text = FALSE,
@@ -1239,15 +1291,38 @@ tibble(rain = seq(0.01, 2.00, length.out = 200)) |>
 
 ###
 
-Extrapolating beyond the `1.14`-inch sample maximum depends on both the gamma family assumption and full propagation of parameter uncertainty. Ignoring uncertainty in $(k, \theta)$ understates tail exceedance risk sevenfold (`0.19%` vs `1.38%`) when only one month of storms has been observed.
+Any estimate beyond the 1.14-inch maximum depends on assuming a gamma distribution. Ignoring uncertainty about its parameters understates the risk sevenfold when only one month of data is available.
+
+### Exercise 13
+
+Describe what this graphic shows.
+
+```{r}
+#| label: gamma-exceedance-in-seattle-rainfall-13
+#| echo: false
+learnr2::question(
+  "Describe what this graphic shows.",
+  type = "reflection",
+  allow_audio = TRUE,
+  allow_text = FALSE,
+  max_seconds = 45,
+  show_text = FALSE
+)
+```
+
+###
+
+The graphic shows the probability that a rainy day at Seattle-Tacoma Airport exceeds each amount of rain, for the Bayesian predictive, the fixed gamma model, and the 14 observed days. Above 1.5 inches, the Bayesian probability is 1.38%, against 0.19% for the fixed model.
+
+###
+
+The reciprocal of an exceedance probability is a *return interval*, the expected number of rainy days between such events. At 1.38%, that is about 72.6 rainy days.
 
 ## Summary
 
-This tutorial covered [Chapter 14: Survival Analysis](https://allendowney.github.io/ThinkBayes2/chap14.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You have learned how to estimate two-parameter Weibull and gamma distributions on a Bayesian grid, update beliefs from exact, right-censored, and interval-censored observations, and compute posterior predictive distributions for future failures and extreme events.
+This tutorial covered [Chapter 14: Survival Analysis](https://allendowney.github.io/ThinkBayes2/chap14.html) from [*Think Bayes*](https://allendowney.github.io/ThinkBayes2/) (2nd edition) by Allen B. Downey. You fit Weibull and gamma distributions on a Bayesian grid, updated them with exact and censored records, and predicted future bulb failures and extreme rainfall.
 
-Joint distributions over two parameters let us update survival models three ways with only small changes to the likelihood: using the probability density when an exact duration is known, the survival function when an ongoing record gives only a lower bound, and differences of the cumulative distribution when an event falls inside an inspection interval. Weighting predictions across the joint posterior produces predictive distributions that capture both random event variation and parameter uncertainty.
-
-For the laboratory experiment behind `lamps.csv`, read V. J. Menon and D. C. Agrawal's 2007 paper, ["Renewal Rate of Filament Lamps: Theory and Experiment"](https://doi.org/10.1007/s12043-007-0089-y). For classical nonparametric and regression survival methods in R, explore the vignettes of the **survival** package, and visit NOAA's [Climate Data Online](https://www.ncei.noaa.gov/cdo-web/) portal for historical station precipitation records.
+For the experiment behind `lamps.csv`, read V. J. Menon and D. C. Agrawal's 2007 paper, ["Renewal Rate of Filament Lamps: Theory and Experiment"](https://doi.org/10.1007/s12043-007-0089-y). For classical survival methods in R, see the **survival** package, and for historical precipitation records, visit NOAA's [Climate Data Online](https://www.ncei.noaa.gov/cdo-web/).
 
 Many sentences in this tutorial come from the chapter, used under the book's [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
@@ -1275,7 +1350,7 @@ https://github.com/your-github-username/survival-analysis/blob/main/analysis.qmd
 
 ###
 
-Whether a record is an ongoing bulb lifetime, an un-adopted shelter dog, or an overflowed rain gauge, discarding incomplete observations systematically biases estimates downward. Evaluating the survival function $S(t) = 1 - F(t)$ keeps every right-censored observation in the likelihood.
+A two-parameter grid handled exact, right-censored, interval-censored, and left-censored records alike. Only the likelihood changed from one to the next.
 
 ### Exercise 2
 
@@ -1305,7 +1380,7 @@ https://your-github-username.github.io/survival-analysis/
 
 ###
 
-Two-parameter grids scale cleanly to Weibull and gamma survival models, setting the stage for three-parameter mark-and-recapture models when population size itself is unknown.
+Censored records are common: bulbs still burning when a test ends, dogs not yet adopted, and gauges that overflow. Each still carries information about the quantity we care about.
 
 ## Your Answers
 
