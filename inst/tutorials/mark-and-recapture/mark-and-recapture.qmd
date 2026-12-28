@@ -962,7 +962,7 @@ Not knowing the detection rates more than triples the standard deviation of `N`.
 
 ### Exercise 10
 
-Only 3 shared bugs anchor the upper tail of `N`, so check how much that tail depends on the top of the prior. Compute the marginal posterior of `N` from the three-parameter model with prior ceilings of 247, 347, and 497, keeping the rest of the grid the same. For each, show the mean, 90% credible interval, and posterior probability at the ceiling. Render.
+Check how much the upper tail of `N` depends on the top of the prior. Compute the marginal posterior of `N` from the three-parameter model with prior ceilings of 247, 347, and 497, keeping the rest of the grid the same. For each, show the mean, 90% credible interval, and posterior probability at the ceiling. Render.
 
 In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 
@@ -970,7 +970,7 @@ In the R Terminal, run `show_file("analysis.qmd")`. CP/CR.
 #| label: the-lincoln-index-problem-10
 #| echo: false
 learnr2::question(
-  "Only 3 shared bugs anchor the upper tail of N, so check how much that tail depends on the top of the prior. Compute the marginal posterior of N from the three-parameter model with prior ceilings of 247, 347, and 497, keeping the rest of the grid the same. For each, show the mean, 90% credible interval, and posterior probability at the ceiling. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
+  "Check how much the upper tail of N depends on the top of the prior. Compute the marginal posterior of N from the three-parameter model with prior ceilings of 247, 347, and 497, keeping the rest of the grid the same. For each, show the mean, 90% credible interval, and posterior probability at the ceiling. Render. In the R Terminal, run show_file(\"analysis.qmd\"). CP/CR.",
   type = "reflection",
   show_text = FALSE
 )
